@@ -178,7 +178,7 @@ From a clone, on the computer it is for. A tool that sets up computers does the 
 | Desk | `install/up laptop` | the same without `xdg-open`, and a service of the user: launchd on a Mac, a systemd user unit on Linux. Without settings it writes none and sets up no service: it says what to write and ends with 1 |
 | both | `install/off` | takes off what `up` made. Settings, the box and what waits stay |
 
-- Run again, it brings the newer version. What somebody else put in one of these places is never written over: it says so and changes nothing. A symbolic link is always somebody else's, also one that leads to a command of Mail Room, because `up` makes none *(not built yet)*. An `xdg-open` like that stays and is no reason to stop. It asks nothing and needs no administrator.
+- Run again, it brings the newer version. What somebody else put in one of these places is never written over: it says so and changes nothing. A symbolic link is always somebody else's, also one that leads to a command of Mail Room, because `up` makes none. An `xdg-open` like that stays and is no reason to stop. It asks nothing and needs no administrator.
 - It ends with what `mailroom status` says. On a host that is 0 also before Desk has ever come.
 - The service starts again when it ends. A browser that it started stays when the service ends. On Linux it starts with the desktop, because `xdg-open` needs it.
 - The service has not the environment of a terminal. When SSH works only there, such as through an agent for keys, `mailroom status` shows the words of SSH.

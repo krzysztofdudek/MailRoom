@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readlinkSync as target } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { computer } from '../driver/computer.ts';
-import { names, put, text } from '../driver/disk.ts';
+import { link, names, put, take, text } from '../driver/disk.ts';
 
 const UNIT = '.config/systemd/user/mail-room.service';
 const skip = process.platform !== 'linux' && 'the whole run needs a host, and only Linux can be one';
@@ -81,6 +82,39 @@ test('a laptop gets a service only with settings, on Linux and on a Mac, and wha
   assert.equal(refused.code, 1);
   assert.match(refused.err, /did not make it\. Nothing was changed\./);
   assert.deepEqual([text(mine), names(join(other.home, '.oma'))], ['mine\n', []]);
+});
+
+test('a link is never its own: up leaves it or stops at it, and off leaves it', () => {
+  const c = computer();
+  const bin = join(c.home, '.local', 'bin');
+  const theirs = join(bin, 'xdg-open');
+  assert.equal(c.run('install/up', ['host']).code, 0);
+  take(theirs);
+  link('mailroom-open', theirs);
+  const up = c.run('install/up', ['host']);
+  assert.equal(up.code, 0, up.err + up.out);
+  assert.equal(target(theirs), 'mailroom-open');
+  assert.equal(c.run('install/off', []).code, 0);
+  assert.deepEqual(names(bin), ['xdg-open']);
+
+  for (const name of ['mailroom', 'mailroom-open']) {
+    const other = computer();
+    const mine = put(join(other.home, 'tools', 'real'), '# made by Mail Room\n');
+    const linked = join(other.home, 'tools', name);
+    link(mine, linked);
+    const refused = other.run('install/up', ['host', join(other.home, 'tools')]);
+    assert.equal(refused.code, 1, refused.out);
+    assert.match(refused.err, /did not make it\. Nothing was changed\./);
+    assert.deepEqual([target(linked), names(join(other.home, '.oma'))], [mine, []]);
+
+    const later = computer();
+    assert.equal(later.run('install/up', ['host']).code, 0);
+    const replaced = join(later.home, '.local', 'bin', name);
+    take(replaced);
+    link(mine, replaced);
+    assert.equal(later.run('install/off', []).code, 0);
+    assert.equal(target(replaced), mine);
+  }
 });
 
 test('Node in ~/.oma/bin is taken right after the PATH, by up and by the commands', () => {

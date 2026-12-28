@@ -14,7 +14,7 @@ unset MAILROOM_HOME
 
 say() { printf '%s\n' "$*"; }
 refuse() { say "$*" >&2; exit 1; }
-ours() { grep -qs "$mark" "$1"; }
+ours() { [ ! -L "$1" ] && grep -qs "$mark" "$1"; }
 # A file that is there and that Mail Room did not make stays as it is.
 foreign() { [ -e "$1" ] || [ -L "$1" ] || return 1; ! ours "$1"; }
 installed_in() { sed -n "s/^$mark: //p" "$program/.mail-room" 2>/dev/null || true; }
