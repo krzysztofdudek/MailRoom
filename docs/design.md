@@ -183,7 +183,7 @@ From a clone, on the computer it is for. A tool that sets up computers does the 
 - The service starts again when it ends. A browser that it started stays when the service ends. On Linux it starts with the desktop, because `xdg-open` needs it.
 - The service has not the environment of a terminal. When SSH works only there, such as through an agent for keys, `mailroom status` shows the words of SSH.
 - For tools that ask `BROWSER` and not `xdg-open`, `up host` prints the line to put into the shell's profile: `export BROWSER=mailroom-open`. It changes no profile.
-- Node is looked for on the PATH and in the usual places, `~/.oma/bin` among them *(not built yet: that one)*, because the connection from Desk may come with a short PATH.
+- Node is looked for on the PATH and in the usual places, `~/.oma/bin` among them, because the connection from Desk may come with a short PATH.
 - `mailroom status` is the check.
 
 ## What an agent hears

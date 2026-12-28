@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { link, put, text } from './disk.ts';
 import { temporary } from './temporary.ts';
@@ -6,11 +7,11 @@ import { temporary } from './temporary.ts';
 const root = join(import.meta.dirname, '..', '..');
 const TOOLS = ['sh', 'uname', 'sed', 'grep', 'cat', 'cp', 'mv', 'rm', 'mkdir', 'chmod', 'dirname', 'readlink', 'id', 'mktemp', 'sleep', 'rsync'];
 
-/** A made-up computer: a home of its own, only the tools the scripts need, and stand-ins for what starts services. */
 let found: string[][] | undefined;
 const where = () =>
   (found ??= TOOLS.map((tool) => [tool, spawnSync('/bin/sh', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).stdout.trim()]));
 
+/** A made-up computer: a home of its own, only the tools the scripts need, and stand-ins for what starts services. */
 export function computer(system = 'Linux') {
   const home = temporary();
   const tools = temporary();
@@ -24,6 +25,7 @@ export function computer(system = 'Linux') {
   return {
     home,
     standIn,
+    without: (tool: string) => rmSync(join(tools, tool)),
     called: () => text(called) ?? '',
     run(script: string, args: string[], more: Record<string, string> = {}) {
       const done = spawnSync('sh', [join(root, script), ...args], { env: { ...env, ...more }, encoding: 'utf8' });

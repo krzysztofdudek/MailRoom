@@ -6,7 +6,7 @@ while [ -L "$self" ]; do
 done
 program=$(cd "$(dirname "$self")/.." && pwd -P)
 # A non-interactive SSH has a short PATH.
-for node in "$(command -v node)" "$HOME/.local/bin/node" /usr/local/bin/node /opt/homebrew/bin/node /usr/bin/node \
+for node in "$(command -v node)" "$HOME/.oma/bin/node" "$HOME/.local/bin/node" /usr/local/bin/node /opt/homebrew/bin/node /usr/bin/node \
   "$HOME/.volta/bin/node" "$HOME/.local/share/fnm/aliases/default/bin/node" "$HOME"/.nvm/versions/node/v2[4-9]*/bin/node; do
   [ -x "$node" ] || continue
   case $("$node" --version 2>/dev/null) in

@@ -16,7 +16,7 @@ esac
 
 # The places bin/mailroom looks in.
 node=
-for found in "$(command -v node || true)" "$HOME/.local/bin/node" /usr/local/bin/node /opt/homebrew/bin/node /usr/bin/node \
+for found in "$(command -v node || true)" "$HOME/.oma/bin/node" "$HOME/.local/bin/node" /usr/local/bin/node /opt/homebrew/bin/node /usr/bin/node \
   "$HOME/.volta/bin/node" "$HOME/.local/share/fnm/aliases/default/bin/node" "$HOME"/.nvm/versions/node/v2[4-9]*/bin/node; do
   [ -x "$found" ] || continue
   case $("$found" --version 2>/dev/null) in

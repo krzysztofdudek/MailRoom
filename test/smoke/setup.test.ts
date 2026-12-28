@@ -80,3 +80,15 @@ test('a laptop gets a service only with settings, on Linux and on a Mac, and wha
   assert.match(refused.err, /did not make it\. Nothing was changed\./);
   assert.deepEqual([text(mine), names(join(other.home, '.oma'))], ['mine\n', []]);
 });
+
+test('Node in ~/.oma/bin is taken right after the PATH, by up and by the commands', () => {
+  const c = computer();
+  c.without('node');
+  const used = join(c.home, 'used');
+  put(join(c.home, '.oma', 'bin', 'node'), `#!/bin/sh\necho >>'${used}'\nexec '${process.execPath}' "$@"\n`, 0o755);
+  const up = c.run('install/up', ['host']);
+  assert.equal(up.code, 0, up.err + up.out);
+  put(used, '');
+  c.command('.local/bin/mailroom', ['status']);
+  assert.notEqual(text(used), '');
+});
