@@ -10,7 +10,9 @@ const MAX_LINE = 64 * 1024;
 export type Request = { id: string; created: number } & ({ kind: 'open'; url: string } | { kind: 'give'; name: string });
 export type Answer = { ok: boolean; text: string };
 export type Ended = Answer & { what: string; at: number };
-export type Done = Record<string, Answer & { at: number }>;
+/** `ports`: those that have to be forwarded while this answer is true. */
+export type Given = Answer & { ports?: number[] };
+export type Done = Record<string, Given & { at: number }>;
 
 export function readRequest(raw: any): Request | undefined {
   if (!raw || !isId(raw.id)) return;

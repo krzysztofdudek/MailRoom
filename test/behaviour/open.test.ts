@@ -115,3 +115,42 @@ test('how old a request is, the clock of its host alone decides', async () => {
   const world = await started();
   assert.match(await world.do('tool Cellar 5000'), /^Opened/);
 });
+
+const BROKEN = ['cut Attic', 'allow Attic', 'clock 20s'];
+
+for (const [operation, moment] of [
+  ['browser.open', 'while the page opens'],
+  ['hosts.forward', 'while the port is being forwarded'],
+])
+  test(`a connection that breaks ${moment} leaves a sign-in that works, on one page`, async () => {
+    const world = await started();
+    await world.do(`hold ${operation}`);
+    await world.do('tool Attic 5000');
+    await world.reached(operation);
+    await world.play(BROKEN);
+    await world.do(`release ${operation}`);
+    assert.match(await world.do('Attic$ mailroom status'), /Opened in the browser[^\n]*Port 5000/);
+    assert.equal(world.screen.tabs.length, 1);
+    assert.match(await world.do('marta signs-in'), /^Signed in/);
+  });
+
+test('a service restarted before the host has the answer forwards again, without a second page', async () => {
+  const world = await started();
+  await world.do('hold mailbox.answer');
+  await world.do('tool Attic 5000');
+  await world.reached('mailbox.answer');
+  await world.play(['restart service', 'clock 30s', 'release mailbox.answer']);
+  assert.equal(world.screen.tabs.length, 1);
+  assert.match(await world.do('look'), /forwarded: 5000 from attic/);
+  assert.match(await world.do('marta signs-in'), /^Signed in/);
+});
+
+test('a port that Desk lost to a program while the connection was broken is said, not reported as forwarded', async () => {
+  const world = await started();
+  await world.do('hold browser.open');
+  await world.do('tool Attic 5000');
+  await world.reached('browser.open');
+  await world.play(['cut Attic', 'desk takes 5000', 'allow Attic', 'clock 20s']);
+  await world.do('release browser.open');
+  assert.match(await world.do('Attic$ mailroom status'), /was opened[^\n]*port 5000 is already in use/);
+});

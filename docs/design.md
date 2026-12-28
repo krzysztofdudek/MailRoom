@@ -23,7 +23,7 @@ Here the laptop is Desk, the Linux is Attic, and the person is Marta. How it is 
 - **A host is an SSH destination** that works without a password. Mail Room adds no login of its own.
 - **A host sees its own folder of the box,** and no other.
 - **Each answer is for an agent that never heard of Mail Room:** what happened, and what to do now. Done or waiting ends with 0, and a refusal with 1.
-- **Nothing is done twice.** Desk remembers each request that it finished, for 30 days, also over a restart. One cut in the middle is asked again. A sign-in counts as opened only while its forward stands: when the connection breaks in between, Desk forwards again on the next one, and does not open the page twice for it *(not built yet)*.
+- **Nothing is done twice.** Desk remembers each request that it finished, for 30 days, also over a restart. One cut in the middle is asked again. A sign-in counts as opened only while its forward stands: when the connection breaks in between, Desk forwards again on the next one, and does not open the page twice for it.
 - **Marta's things are never written over.**
 
 ## Settings
