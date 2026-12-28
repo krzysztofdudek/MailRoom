@@ -10,7 +10,7 @@ for node in "$(command -v node)" "$HOME/.local/bin/node" /usr/local/bin/node /op
   "$HOME/.volta/bin/node" "$HOME/.local/share/fnm/aliases/default/bin/node" "$HOME"/.nvm/versions/node/v2[4-9]*/bin/node; do
   [ -x "$node" ] || continue
   case $("$node" --version 2>/dev/null) in
-    v2[4-9].* | v[3-9][0-9].*) exec "$node" "$program/src/cli.ts" "$@" ;;
+    v2[4-9].* | v[3-9][0-9].*) exec "$node" "$program/src/main.ts" "$@" ;;
   esac
 done
 echo "mailroom: Node 24 or newer was not found on this computer. Install it, or put it on the PATH." >&2

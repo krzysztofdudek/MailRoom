@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { makePace } from '../../sim/pace.ts';
+import { makeCalendar } from '../../sim/ports/clock.ts';
+import { write } from '../../sim/ports/files.ts';
+import type { Disk } from '../../sim/ports/files.ts';
+import { simulatedHosts } from '../../sim/ports/hosts.ts';
+import type { Remote } from '../../sim/ports/hosts.ts';
+import { sshHosts } from '../../src/adapters/hosts/ssh.ts';
+import { systemClock } from '../../src/adapters/clock/system.ts';
+import type { Gone, Hosts } from '../../src/ports/hosts.ts';
+import { put, take, text } from '../driver/disk.ts';
+import { sshd, sshServer } from '../driver/sshd.ts';
+import { temporary } from '../driver/temporary.ts';
+
+type Side = {
+  hosts: Hosts;
+  /** A host that says "ready" and then repeats every line, and one without Mail Room. */
+  present: string;
+  absent: string;
+  /** Offers a file over there, and says where its data lies and where to fetch into. */
+  offer(id: string, content: string): { data: string; into: string; read(): unknown };
+};
+
+function contract(side: string, make: () => Promise<Side>, skip?: string) {
+  test(`${side} hosts: lines both ways, a forward, a fetch, and the end of the connection`, { skip }, async () => {
+    const { hosts, present, offer } = await make();
+    const got = [Promise.withResolvers<any>(), Promise.withResolvers<any>()];
+    const gone = Promise.withResolvers<Gone>();
+    let n = 0;
+    const connection = hosts.open({ name: 'Attic', ssh: 'attic', command: present }, { message: (m) => got[n++]?.resolve(m), gone: gone.resolve });
+    assert.equal((await got[0].promise).t, 'ready');
+    connection.send({ t: 'beat' });
+    assert.deepEqual(await got[1].promise, { t: 'beat' });
+    assert.equal(await connection.forward(47_113), true);
+    await connection.cancel(47_113);
+    const { data, into, read } = offer('a-00000001', 'hello');
+    assert.equal(await connection.fetch(data, 'a-00000001', into), 'ok');
+    assert.equal(read(), 'hello');
+    connection.close();
+    assert.equal((await gone.promise).absent, false);
+  });
+  test(`${side} hosts: says when SSH works and Mail Room is not there`, { skip }, async () => {
+    const { hosts, absent } = await make();
+    const gone = Promise.withResolvers<Gone>();
+    hosts.open({ name: 'Attic', ssh: 'attic', command: absent }, { message: () => {}, gone: gone.resolve });
+    assert.equal((await gone.promise).absent, true);
+  });
+}
+
+contract('simulated', async () => {
+  const calendar = makeCalendar(makePace(), 0);
+  const program = calendar.start({ offset: 0, asleep: false });
+  const disk: Disk = new Map();
+  const there: Disk = new Map();
+  const offers = new Map<string, string>();
+  const open = new Map<string, (why: Gone) => void>();
+  let command = '';
+  const remote: Remote = {
+    disk: there,
+    offers,
+    down: () => (command === 'none' ? { problem: 'not found', absent: true } : undefined),
+    listen(line) {
+      line.listen((message) => line.send(message), () => {});
+      line.send({ t: 'ready', data: '/data' });
+      return () => {};
+    },
+  };
+  const hosts = simulatedHosts({ remote: () => remote, disk, ports: new Map(), open, stir: calendar.stir }, program);
+  return {
+    hosts: { unusable: hosts.unusable, open: (host, on) => ((command = host.command), hosts.open(host, on)) },
+    present: 'present',
+    absent: 'none',
+    offer(id, content) {
+      write(there, '/work/a', content);
+      offers.set(id, '/work/a');
+      return { data: '/data', into: '/into', read: () => disk.get('/into/item') };
+    },
+  };
+});
+
+let server: Awaited<ReturnType<typeof sshServer>> | undefined;
+after(() => server?.close());
+
+contract(
+  'real',
+  async () => {
+    server ??= await sshServer();
+    const { folder, ssh } = server;
+    const cache = join(temporary(), 'c');
+    const hosts = sshHosts(ssh, cache, systemClock());
+    await hosts.unusable([]);
+    const present = put(join(folder, 'mailroom'), '#!/bin/sh\necho \'{"t":"ready"}\'\nexec cat\n', 0o755);
+    return {
+      hosts,
+      present,
+      absent: join(folder, 'none'),
+      offer(id, content) {
+        const data = join(folder, 'data');
+        take(join(data, 'give', id));
+        put(join(data, 'give', id, 'item'), content);
+        const into = temporary();
+        return { data, into, read: () => text(join(into, 'item')) };
+      },
+    };
+  },
+  sshd ? undefined : 'sshd is not installed on this computer',
+);

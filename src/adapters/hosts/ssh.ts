@@ -1,0 +1,105 @@
+import { execFile, spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { lineReader } from '../../domain/talk.ts';
+import type { Host } from '../../domain/settings.ts';
+import type { Clock } from '../../ports/clock.ts';
+import type { Hosts } from '../../ports/hosts.ts';
+import { folder } from '../files/store.ts';
+
+const run = (command: string, args: string[]) =>
+  new Promise<boolean>((done) => execFile(command, args, { timeout: 15_000 }, (error) => done(!error)));
+
+export function sshHosts(ssh: string, cache: string, clock: Clock): Hosts {
+  const controlOf = (host: Host) => join(cache, createHash('sha256').update(host.name).digest('hex').slice(0, 8));
+  const specs = (port: number) => [`127.0.0.1:${port}:localhost:${port}`, `[::1]:${port}:localhost:${port}`];
+
+  return {
+    async unusable(hosts) {
+      for (const host of hosts) {
+        const control = controlOf(host);
+        // ssh adds 17 characters while it creates the socket, and a Mac allows 104.
+        if (Buffer.byteLength(control) > 86 || /\s/.test(control))
+          return `the path ${control} is too long for SSH, or has a space. Set another MAILROOM_HOME.`;
+      }
+      folder(cache);
+    },
+    open(host, on) {
+      const control = controlOf(host);
+      rmSync(control, { force: true });
+      const child: ChildProcess = spawn(
+        ssh,
+        [
+          '-T',
+          ...[
+            'BatchMode=yes',
+            'ControlMaster=yes',
+            `ControlPath=${control}`,
+            'ControlPersist=no',
+            'ConnectTimeout=15',
+            'ServerAliveInterval=10',
+            'ServerAliveCountMax=3',
+            'ExitOnForwardFailure=yes',
+            'ClearAllForwardings=yes',
+            'ForwardAgent=no',
+            'ForwardX11=no',
+            'RemoteCommand=none',
+          ].flatMap((option) => ['-o', option]),
+          '--',
+          host.ssh,
+          `${host.command} listen`,
+        ],
+        { stdio: ['pipe', 'pipe', 'pipe'] },
+      );
+      child.stdin!.on('error', () => {});
+      let complaint = '';
+      child.stderr!.setEncoding('utf8').on('data', (text: string) => (complaint = (complaint + text).slice(-500)));
+      child.stdout!.setEncoding('utf8').on('data', lineReader(on.message));
+      let over = false;
+      const gone = (code: number | null, failure?: string) => {
+        if (over) return;
+        over = true;
+        const problem = failure ?? (complaint.trim().split('\n').pop() || 'the connection ended');
+        // A shell ends with 127 when it has no such program.
+        on.gone({ problem, absent: code === 127 });
+      };
+      child.on('close', (code) => gone(code)).on('error', (e) => gone(null, e.message));
+
+      const onControl = (operation: string, spec: string) =>
+        run(ssh, ['-o', `ControlPath=${control}`, '-o', 'BatchMode=yes', '-O', operation, '-L', spec, '--', host.ssh]);
+
+      return {
+        send(message) {
+          if (child.stdin?.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
+        },
+        async forward(port) {
+          const [four, six] = specs(port);
+          if (!(await onControl('forward', four))) return false;
+          await onControl('forward', six);
+          return true;
+        },
+        async cancel(port) {
+          for (const spec of specs(port)) await onControl('cancel', spec);
+        },
+        async fetch(data, id, into) {
+          if (over) return 'cut';
+          // The host's name never reaches rsync: it goes through the open connection or not at all.
+          const through = `${ssh} -o ControlPath=${control} -o ControlMaster=no -o ProxyCommand=false -o BatchMode=yes -o RemoteCommand=none`;
+          const failed = await new Promise<string | undefined>((done) =>
+            execFile('rsync', ['-rtL', '-e', through, `mailroom:${data}/give/${id}/`, `${into}/`], { maxBuffer: 1 << 24 }, (error, _, stderr) =>
+              done(error ? stderr.trim().split('\n')[0] || error.message : undefined),
+            ),
+          );
+          if (failed === undefined) return 'ok';
+          // A connection that died takes a moment to say so.
+          await clock.pause(1000);
+          if (over || child.exitCode !== null) return 'cut';
+          return { problem: `rsync could not copy all of it, perhaps because of a broken link or an unreadable file (${failed.slice(0, 300)}).` };
+        },
+        close: () => void child.kill(),
+      };
+    },
+  };
+}

@@ -1,0 +1,116 @@
+import { plainPath } from '../domain/names.ts';
+import { EXAMPLE, readSettings } from '../domain/settings.ts';
+import { BEAT_EVERY } from '../domain/talk.ts';
+import type { Hosts } from '../ports/hosts.ts';
+import type { SettingsFile } from '../ports/settings.ts';
+import { requests } from './requests.ts';
+import type { DeskPorts, Peer } from './requests.ts';
+
+export type LaptopPorts = DeskPorts & { system: string; home: string; hosts: Hosts; settings: SettingsFile };
+
+const TICK = 5000;
+
+type Link = Peer & { connected: boolean; problem: string; absent?: string; wait: number; cancel?: () => void };
+
+export async function serve(p: LaptopPorts): Promise<{ refused: string } | { names: string[]; stop(): Promise<void> }> {
+  const file = await p.settings.read();
+  const read = 'raw' in file ? readSettings(file.raw, p.home) : { refused: 'broken' in file ? file.broken : 'there is no such file' };
+  if ('refused' in read) return { refused: `cannot use ${p.settings.path}: ${read.refused}. Write it like this:\n${EXAMPLE}` };
+  const unusable = await p.hosts.unusable(read.hosts);
+  if (unusable) return { refused: unusable };
+  const running = await p.service.claim();
+  if (running !== undefined) return { refused: `"mailroom laptop" already runs here (process ${running}). Stop it first.` };
+  await p.box.clean(read.box);
+
+  const desk = requests(p, read.box);
+  const links: Link[] = read.hosts.map((host) => ({ host, connected: false, problem: '', wait: 1000 }));
+  let ended = false;
+  let reporting: Promise<void> = Promise.resolve();
+
+  const report = () => {
+    reporting = reporting
+      .then(async () => {
+        if (ended) return;
+        await p.service.report(
+          links.map((link) => ({
+            name: link.host.name,
+            connected: link.connected,
+            problem: link.problem,
+            absent: link.absent,
+            ports: desk.ports(link),
+            busy: desk.busy(link),
+          })),
+        );
+      })
+      .catch(p.service.fault);
+  };
+
+  const connect = (link: Link) => {
+    const connection = p.hosts.open(link.host, {
+      message(message) {
+        if (link.connection !== connection) return;
+        if (message.t === 'ready' && plainPath(message.data)) {
+          link.data = message.data;
+          link.connected = true;
+          link.problem = '';
+          link.absent = undefined;
+          link.wait = 1000;
+          connection.send({ t: 'hello' });
+          p.service.log(`${link.host.name}: connected`);
+          report();
+        } else void desk.take(link, message).then(report);
+      },
+      gone({ problem, absent }) {
+        if (link.connection !== connection) return;
+        if (link.connected || link.problem !== problem) p.service.log(`${link.host.name}: not connected: ${problem}`);
+        link.connected = false;
+        link.problem = problem;
+        link.absent = absent ? link.host.command : undefined;
+        link.connection = undefined;
+        link.data = undefined;
+        desk.lost(link);
+        if (ended) return;
+        report();
+        link.cancel = p.clock.after(link.wait, () => connect(link));
+        link.wait = Math.min(link.wait * 2, 15_000);
+      },
+    });
+    link.connection = connection;
+  };
+
+  report();
+  for (const link of links) connect(link);
+
+  let last = p.clock.now();
+  let beaten = 0;
+  let forget: () => void;
+  const tick = () => {
+    const now = p.clock.now();
+    // A gap this long means the laptop slept: the old connection is likely dead, so start afresh.
+    const slept = now - last > 30_000;
+    last = now;
+    if (slept) for (const link of links) link.connection?.close();
+    else if (now - beaten >= BEAT_EVERY) {
+      beaten = now;
+      for (const link of links) if (link.connected) link.connection?.send({ t: 'beat' });
+    }
+    report();
+    forget = p.clock.after(TICK, tick);
+  };
+  forget = p.clock.after(TICK, tick);
+
+  return {
+    names: read.hosts.map((h) => h.name),
+    async stop() {
+      ended = true;
+      forget();
+      for (const link of links) {
+        link.cancel?.();
+        link.connection?.close();
+      }
+      await reporting;
+      await p.box.clean(read.box);
+      await p.service.end();
+    },
+  };
+}

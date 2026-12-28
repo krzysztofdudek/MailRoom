@@ -1,0 +1,21 @@
+import type { Host } from '../domain/settings.ts';
+
+export type Fetched = 'ok' | 'cut' | { problem: string };
+/** `absent`: SSH works, and there is no Mail Room at the other end. */
+export type Gone = { problem: string; absent: boolean };
+
+export type Connection = {
+  send(message: object): void;
+  forward(port: number): Promise<boolean>;
+  cancel(port: number): Promise<void>;
+  /** Copies what is offered under this id into the folder, as `item`. */
+  fetch(data: string, id: string, into: string): Promise<Fetched>;
+  close(): void;
+};
+
+export type Hosts = {
+  /** Why no connection can ever be made from this computer, when that is so. */
+  unusable(hosts: Host[]): Promise<string | undefined>;
+  /** Starts `mailroom listen` over there. */
+  open(host: Host, on: { message(message: any): void; gone(why: Gone): void }): Connection;
+};
