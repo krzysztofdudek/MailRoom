@@ -3,6 +3,8 @@ import type { Line } from './ports/line.ts';
 import { give } from './host/give.ts';
 import { listen } from './host/listen.ts';
 import { open } from './host/open.ts';
+import { show } from './host/show.ts';
+import { take } from './host/take.ts';
 import { hostStatus } from './host/status.ts';
 import type { HostPorts, Said } from './host/common.ts';
 import { serve } from './laptop/serve.ts';
@@ -12,13 +14,18 @@ import { laptopStatus } from './laptop/status.ts';
 export const USAGE = `Mail Room: a bridge from this computer to the person's laptop.
   mailroom open <url>           open a web page, or finish a sign-in, in the browser on the laptop
   mailroom give <path> [name]   put a file or a folder into the box on the laptop
-  mailroom status               who is connected and what waits
+  mailroom show <port> [<to>]   one link to what runs on a port here, or at another address such as http://172.17.0.2:8080
+  mailroom show                 what is shown;  "mailroom show --off <port>" ends it
+  mailroom take [name]          list what the person put into the box for agents, or take one of it into this folder
+  mailroom status               who is connected, what waits and what is shown
   mailroom laptop               (on the laptop) keep the connection to the hosts
   mailroom listen               (on a host) started by the laptop over SSH`;
 
 export const makeHost = (ports: HostPorts) => ({
   open: (address: string) => open(ports, address),
   give: (path: string, name?: string) => give(ports, path, name),
+  show: (args: string[]) => show(ports, args),
+  take: (name?: string) => take(ports, name),
   listen: (line: Line) => listen(ports, line),
 });
 
@@ -42,6 +49,9 @@ export async function command(host: HostPorts, laptop: LaptopPorts, [name, ...ar
   if (!name || name === 'help' || [name, ...args].some((word) => word === '--help' || word === '-h')) return { code: 0, text: USAGE };
   if (name === 'open' && args.length === 1) return open(host, args[0]);
   if (name === 'give' && (args.length === 1 || args.length === 2)) return give(host, args[0], args[1]);
+  if (name === 'show' && args.length <= 2) return show(host, args);
+  if (name === 'take' && args.length <= 1) return take(host, args[0]);
+  if (name === 'take') return { code: 1, text: `Not taken: put a name with spaces in quotes: mailroom take "${args.join(' ')}"` };
   if (name === 'status' && !args.length) return status(host, laptop);
   return { code: 1, text: `There is no "mailroom ${[name, ...args].join(' ')}".\n${USAGE}` };
 }

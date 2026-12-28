@@ -8,7 +8,7 @@ import { write } from '../../sim/ports/files.ts';
 import type { Disk } from '../../sim/ports/files.ts';
 import { folderBox } from '../../src/adapters/box/folder.ts';
 import type { Box } from '../../src/ports/box.ts';
-import { link, names, put, text } from '../driver/disk.ts';
+import { link, names, put, take, text } from '../driver/disk.ts';
 import { temporary } from '../driver/temporary.ts';
 
 type Side = {
@@ -55,6 +55,34 @@ function contract(side: string, make: () => Side) {
   });
 }
 
+function ofAgents(side: string, make: () => Side) {
+  test(`${side} box: makes the folder for agents and tells what lies in it, without hidden names and links`, async () => {
+    const { box, root, arrive, list } = make();
+    assert.deepEqual(await box.lies(root, 'Attic'), []);
+    const folder = await box.forAgents(root, 'Attic');
+    assert.equal(folder, `${root}/Attic/For agents`);
+    assert.equal(await box.forAgents(root, 'Attic'), folder);
+    arrive(`${folder}/a.txt`, 'hello');
+    arrive(`${folder}/photos/one`, '1');
+    arrive(`${folder}/photos/deep/two`, '2');
+    arrive(`${folder}/photos/link`, '', '/etc');
+    arrive(`${folder}/short`, '', '/etc/hostname');
+    arrive(`${folder}/.hidden`, 'x');
+    const lying = (await box.lies(root, 'Attic')).sort((a, b) => (a.name < b.name ? -1 : 1));
+    assert.deepEqual(
+      lying.map((l) => [l.name, l.path, l.folder, l.folder ? l.files : l.size, l.left]),
+      [['a.txt', `${folder}/a.txt`, false, 5, 0], ['photos', `${folder}/photos`, true, 2, 1]],
+    );
+    assert.ok(list(folder).includes('short'));
+  });
+  test(`${side} box: a folder for agents that is a link holds nothing`, async () => {
+    const { box, root, arrive } = make();
+    arrive(`${root}/elsewhere/secret`, 'x');
+    arrive(`${root}/Attic/For agents`, '', `${root}/elsewhere`);
+    assert.deepEqual(await box.lies(root, 'Attic'), []);
+  });
+}
+
 contract('simulated', () => {
   const disk: Disk = new Map();
   const calendar = makeCalendar(makePace(), 0);
@@ -74,10 +102,38 @@ contract('real', () => {
     root,
     arrive: (path, content, to) => {
       if (!to) return void put(path, content);
-      put(`${path}.beside`, '');
+      put(path, '');
+      take(path);
       link(to, path);
     },
     read: (path) => text(path),
-    list: (path) => names(path).filter((n) => !n.endsWith('.beside')),
+    list: (path) => names(path),
+  };
+});
+ofAgents('simulated', () => {
+  const disk: Disk = new Map();
+  const calendar = makeCalendar(makePace(), 0);
+  const root = '/home/you/Box';
+  return {
+    box: simulatedBox(disk, calendar.start({ offset: 0, asleep: false })),
+    root,
+    arrive: (path, content, to) => write(disk, path, to ? { link: to } : content),
+    read: (path) => disk.get(path),
+    list: (path) => [...new Set([...disk.keys()].filter((p) => p.startsWith(`${path}/`)).map((p) => p.slice(path.length + 1).split('/')[0]))].sort(),
+  };
+});
+ofAgents('real', () => {
+  const root = join(temporary(), 'Box');
+  return {
+    box: folderBox(),
+    root,
+    arrive: (path, content, to) => {
+      if (!to) return void put(path, content);
+      put(path, '');
+      take(path);
+      link(to, path);
+    },
+    read: (path) => text(path),
+    list: (path) => names(path),
   };
 });

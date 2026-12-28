@@ -1,6 +1,7 @@
+import type { Shown } from '../../src/domain/shown.ts';
 import { readRequest } from '../../src/domain/talk.ts';
 import type { Ended, Request } from '../../src/domain/talk.ts';
-import type { Mailbox } from '../../src/ports/mailbox.ts';
+import type { Mailbox, Refused } from '../../src/ports/mailbox.ts';
 import type { Program } from './clock.ts';
 
 export type Mail = {
@@ -11,9 +12,12 @@ export type Mail = {
   /** Every request ever posted, and every answer a command took: for what must always hold. */
   posted: Set<string>;
   taken: Set<string>;
+  shown: Map<number, Shown>;
+  refused: Refused[];
+  name?: string;
 };
 
-export const emptyMail = (): Mail => ({ requests: new Map(), answers: new Map(), posted: new Set(), taken: new Set() });
+export const emptyMail = (): Mail => ({ requests: new Map(), answers: new Map(), posted: new Set(), taken: new Set(), shown: new Map(), refused: [] });
 
 export function simulatedMailbox(mail: Mail, program: Program, stir: () => void, root: string): Mailbox {
   return {
@@ -64,5 +68,29 @@ export function simulatedMailbox(mail: Mail, program: Program, stir: () => void,
       return async () => mail.listener === token;
     },
     claimed: async () => !!mail.listener,
+    async show(shown) {
+      await program.step('mailbox.show');
+      if (mail.shown.has(shown.port)) return false;
+      mail.shown.set(shown.port, { ...shown });
+      stir();
+      return true;
+    },
+    async made(port, id) {
+      const entry = mail.shown.get(port);
+      if (entry?.id === id) entry.made = true;
+    },
+    async hide(port) {
+      mail.shown.delete(port);
+      stir();
+    },
+    shown: async () => [...mail.shown.values()].sort((a, b) => a.port - b.port).map((s) => ({ ...s })),
+    async refused(list) {
+      mail.refused = structuredClone(list);
+    },
+    refusals: async () => structuredClone(mail.refused),
+    async named(name) {
+      mail.name = name;
+    },
+    name: async () => mail.name,
   };
 }

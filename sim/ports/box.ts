@@ -1,4 +1,5 @@
-import { numbered } from '../../src/domain/names.ts';
+import type { Lying } from '../../src/domain/listing.ts';
+import { numbered, plainName } from '../../src/domain/names.ts';
 import type { Box } from '../../src/ports/box.ts';
 import type { Program } from './clock.ts';
 import { remove, under, write } from './files.ts';
@@ -38,6 +39,31 @@ export function simulatedBox(disk: Disk, program: Program): Box {
         }
         return { path, left };
       }
+    },
+    async forAgents(box, host) {
+      const path = `${box}/${host}/For agents`;
+      if (!disk.has(path)) write(disk, path, null);
+      return path;
+    },
+    async lies(box, host) {
+      const folder = `${box}/${host}/For agents`;
+      if (disk.get(`${box}/${host}`) !== null || disk.get(folder) !== null) return [];
+      const names = under(disk, folder).filter((path) => path !== folder).map((path) => path.slice(folder.length + 1)).filter((rest) => !rest.includes('/'));
+      return names.flatMap((name) => {
+        const path = `${folder}/${name}`;
+        const entry = disk.get(path);
+        if (!plainName(name) || (entry !== null && typeof entry !== 'string')) return [];
+        const inside = under(disk, path).map((one) => disk.get(one));
+        const one: Lying = {
+          name,
+          path,
+          folder: entry === null,
+          size: entry?.length ?? 0,
+          files: inside.filter((e) => typeof e === 'string').length,
+          left: inside.filter((e) => e && typeof e === 'object').length,
+        };
+        return [one];
+      });
     },
     async discard(staging) {
       remove(disk, staging);

@@ -10,7 +10,7 @@ import type { Remote } from '../../sim/ports/hosts.ts';
 import { sshHosts } from '../../src/adapters/hosts/ssh.ts';
 import { systemClock } from '../../src/adapters/clock/system.ts';
 import type { Gone, Hosts } from '../../src/ports/hosts.ts';
-import { put, take, text } from '../driver/disk.ts';
+import { link, put, take, text } from '../driver/disk.ts';
 import { sshd, sshServer } from '../driver/sshd.ts';
 import { temporary } from '../driver/temporary.ts';
 
@@ -21,11 +21,13 @@ type Side = {
   absent: string;
   /** Offers a file over there, and says where its data lies and where to fetch into. */
   offer(id: string, content: string): { data: string; into: string; read(): unknown };
+  /** A folder of Desk with a file and a link in it, and the place over there where it is waited for. */
+  lend(id: string): { data: string; path: string; arrived(name: string): unknown };
 };
 
 function contract(side: string, make: () => Promise<Side>, skip?: string) {
   test(`${side} hosts: lines both ways, a forward, a fetch, and the end of the connection`, { skip }, async () => {
-    const { hosts, present, offer } = await make();
+    const { hosts, present, offer, lend } = await make();
     const got = [Promise.withResolvers<any>(), Promise.withResolvers<any>()];
     const gone = Promise.withResolvers<Gone>();
     let n = 0;
@@ -35,9 +37,15 @@ function contract(side: string, make: () => Promise<Side>, skip?: string) {
     assert.deepEqual(await got[1].promise, { t: 'beat' });
     assert.equal(await connection.forward(47_113), true);
     await connection.cancel(47_113);
+    assert.equal(await connection.forward(47_113, '172.17.0.2:8080'), true);
+    await connection.cancel(47_113);
     const { data, into, read } = offer('a-00000001', 'hello');
     assert.equal(await connection.fetch(data, 'a-00000001', into), 'ok');
     assert.equal(read(), 'hello');
+    const lent = lend('a-00000002');
+    assert.equal(await connection.deliver(lent.path, lent.data, 'a-00000002'), 'ok');
+    assert.equal(lent.arrived('For agents/a b'), 'hello');
+    assert.equal(lent.arrived('For agents/link'), undefined);
     connection.close();
     assert.equal((await gone.promise).absent, false);
   });
@@ -77,6 +85,12 @@ contract('simulated', async () => {
       offers.set(id, '/work/a');
       return { data: '/data', into: '/into', read: () => disk.get('/into/item') };
     },
+    lend(id) {
+      write(disk, '/box/For agents/a b', 'hello');
+      write(disk, '/box/For agents/link', { link: '/etc' });
+      write(there, `/data/take/${id}`, null);
+      return { data: '/data', path: '/box/For agents', arrived: (name) => there.get(`/data/take/${id}/got/${name}`) };
+    },
   };
 });
 
@@ -103,6 +117,15 @@ contract(
         const into = temporary();
         return { data, into, read: () => text(join(into, 'item')) };
       },
+      lend(id) {
+        const data = join(folder, 'data');
+        const path = join(temporary(), 'For agents');
+        put(join(path, 'a b'), 'hello');
+        link('/etc', join(path, 'link'));
+        take(join(data, 'take', id));
+        put(join(data, 'take', id, 'owner'), '1');
+        return { data, path, arrived: (name) => text(join(data, 'take', id, 'got', name)) };
+      },
     };
   },
   sshd ? undefined : 'sshd is not installed on this computer',
@@ -118,9 +141,18 @@ test('real hosts: asks a living connection to forward and fetch without reading 
   const connection = hosts.open({ name: 'Attic', ssh: 'attic', command: 'mailroom' }, { message: () => {}, gone: () => {} });
   await connection.forward(47_113);
   await connection.cancel(47_113);
+  await connection.forward(47_113, '172.17.0.2:8080');
+  await connection.cancel(47_113);
   await connection.fetch('/data', 'a-00000001', temporary());
+  await connection.deliver('/box/For agents/a b', '/data', 'a-00000002');
   connection.close();
   const later = text(calls)!.split('\n').filter((line) => line && !line.includes('ControlMaster=yes'));
   assert.ok(later.length >= 5, later.join('\n'));
+  // No link of Desk is followed or sent: neither -L nor -l.
+  const sent = calls && text(calls)!.split('\n').find((line) => line.startsWith('-F none') && line.includes('rsync --server') && line.includes('/data/take/'));
+  assert.ok(sent, text(calls));
+  assert.doesNotMatch(sent, /-[a-zA-Z]*[lL][a-zA-Z]*e?\./);
+  // A forward is ended by the same words that made it.
+  assert.equal(later.filter((line) => line.includes('-O cancel -L 127.0.0.1:47113:172.17.0.2:8080')).length, 1);
   for (const line of later) assert.match(line, /(^| )-F none /, line);
 });

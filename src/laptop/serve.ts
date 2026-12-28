@@ -57,6 +57,10 @@ export async function serve(p: LaptopPorts): Promise<{ refused: string } | { nam
           link.wait = 1000;
           connection.send({ t: 'hello', name: link.host.name });
           p.service.log(`${link.host.name}: connected`);
+          void p.box.forAgents(read.box, link.host.name).catch((e) => {
+            // The person finds the box as it is; the next take says what is wrong.
+            p.service.log(`${link.host.name}: its folder for agents cannot be made (${(e as Error).message})`);
+          });
           report();
         } else void desk.take(link, message).then(report);
       },
@@ -83,6 +87,7 @@ export async function serve(p: LaptopPorts): Promise<{ refused: string } | { nam
 
   let last = p.clock.now();
   let beaten = 0;
+  let retrying = false;
   let forget: () => void;
   const tick = () => {
     const now = p.clock.now();
@@ -95,6 +100,13 @@ export async function serve(p: LaptopPorts): Promise<{ refused: string } | { nam
       for (const link of links) if (link.connected) link.connection?.send({ t: 'beat' });
     }
     report();
+    if (!retrying) {
+      retrying = true;
+      void desk
+        .again()
+        .catch(p.service.fault)
+        .finally(() => (retrying = false));
+    }
     forget = p.clock.after(TICK, tick);
   };
   forget = p.clock.after(TICK, tick);

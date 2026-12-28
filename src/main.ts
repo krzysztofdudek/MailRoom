@@ -10,6 +10,8 @@ import { sshHosts } from './adapters/hosts/ssh.ts';
 import { streamLine } from './adapters/line/streams.ts';
 import { procListeners } from './adapters/listeners/proc.ts';
 import { folderMailbox } from './adapters/mailbox/folder.ts';
+import { tailscaleNetwork } from './adapters/network/tailscale.ts';
+import { httpPages } from './adapters/pages/http.ts';
 import { pathPrograms } from './adapters/programs/path.ts';
 import { fileService } from './adapters/service/file.ts';
 import { jsonSettings } from './adapters/settings/file.ts';
@@ -21,7 +23,7 @@ const system = process.platform;
 
 const clock = systemClock();
 const shared = { system, clock, listeners: procListeners(), settings: jsonSettings(join(root, 'config', 'laptop.json')) };
-const host = { ...shared, mailbox: folderMailbox(root), files: diskFiles(root), programs: pathPrograms(process.env.PATH ?? '') };
+const host = { ...shared, mailbox: folderMailbox(root), files: diskFiles(root), pages: httpPages(clock), network: tailscaleNetwork(), programs: pathPrograms(process.env.PATH ?? '') };
 const laptop = {
   ...shared,
   home,

@@ -1,7 +1,8 @@
 import { checkAddress } from '../domain/address.ts';
+import { listing } from '../domain/listing.ts';
 import { isId, isPort, plainName } from '../domain/names.ts';
 import type { Host } from '../domain/settings.ts';
-import { DONE_KEPT, OPEN_LASTS } from '../domain/talk.ts';
+import { DONE_KEPT } from '../domain/talk.ts';
 import type { Answer, Done, Given } from '../domain/talk.ts';
 import type { Box } from '../ports/box.ts';
 import type { Browser } from '../ports/browser.ts';
@@ -10,6 +11,8 @@ import type { Finished } from '../ports/finished.ts';
 import type { Connection } from '../ports/hosts.ts';
 import type { Listeners } from '../ports/listeners.ts';
 import type { Service } from '../ports/service.ts';
+import { forwards } from './forwards.ts';
+import type { Refusal } from './forwards.ts';
 
 export type Peer = { host: Host; connection?: Connection; data?: string };
 
@@ -17,10 +20,8 @@ export type DeskPorts = { clock: Clock; browser: Browser; box: Box; finished: Fi
 
 export function requests(p: DeskPorts, box: string) {
   const jobs = new Map<string, Promise<void>>();
-  const forwards = new Map<number, { peer: Peer; connection: Connection; forget: () => void }>();
+  const held = forwards(p);
   let done: Done | undefined;
-  /** One page at a time, so that two requests cannot both find the same port free. */
-  let opening: Promise<unknown> = Promise.resolve();
   let writing: Promise<unknown> = Promise.resolve();
   let reading: Promise<unknown> = Promise.resolve();
 
@@ -36,66 +37,23 @@ export function requests(p: DeskPorts, box: string) {
     return next;
   }
 
-  async function unforward(port: number) {
-    const held = forwards.get(port);
-    if (!held) return;
-    held.forget();
-    forwards.delete(port);
-    await held.connection.cancel(port);
-  }
-
-  /**
-   * Forwards what is not forwarded yet, over the connection `from` alone. `changed`: the peer has another
-   * connection by now, or none, and nothing of this call is left.
-   */
-  async function forward(peer: Peer, from: Connection, ports: number[], renew: boolean) {
-    const added: number[] = [];
-    const undo = async () => {
-      for (const port of added) if (forwards.get(port)?.connection === from) await unforward(port);
-    };
-    const expire = (port: number) => p.clock.after(OPEN_LASTS, () => void unforward(port).catch(p.service.fault));
-    for (const port of ports) {
-      const held = forwards.get(port);
-      if (held?.connection === from) {
-        if (renew) {
-          held.forget();
-          held.forget = expire(port);
-        }
-        continue;
-      }
-      const free = !held && (await p.listeners.free(port));
-      const made = free && peer.connection === from && (await from.forward(port));
-      if (peer.connection !== from) {
-        if (made) await from.cancel(port);
-        await undo();
-        return 'changed' as const;
-      }
-      if (!made) {
-        await undo();
-        return {
-          problem: free
-            ? `port ${port} could not be forwarded to the laptop. Run this again.`
-            : `port ${port} is already in use on the laptop. Start the program or the sign-in again on another port.`,
-        };
-      }
-      forwards.set(port, { peer, connection: from, forget: expire(port) });
-      added.push(port);
-      from.send({ t: 'watch', port });
-    }
-    return { undo };
-  }
+  const why = (refused: Refusal, port: number) => {
+    if (refused === 'failed') return `port ${port} could not be forwarded to the laptop. Run this again.`;
+    if (refused === 'taken') return `port ${port} is already in use on the laptop. Start the program or the sign-in again on another port.`;
+    return `port ${port} of the laptop shows ${refused.elsewhere} of this computer. End that first with "mailroom show --off ${port}".`;
+  };
 
   async function open(peer: Peer, from: Connection, request: any): Promise<Given | undefined> {
     const no = (text: string): Answer => ({ ok: false, text: `Not opened on the person's laptop: ${text}` });
     if (peer.connection !== from) return;
     const address = checkAddress(request.url);
     if ('refused' in address) return no(address.refused);
-    const forwarding = await forward(peer, from, address.ports, true);
-    if (forwarding === 'changed') return;
-    if ('problem' in forwarding) return no(forwarding.problem);
+    const forwarding = await held.signIn(peer, from, address.ports, true);
+    if (forwarding.refused === 'changed') return;
+    if (forwarding.refused) return no(why(forwarding.refused, forwarding.port));
 
     if (!(await p.browser.open(address.href))) {
-      await forwarding.undo();
+      await forwarding.undo!();
       return no('the laptop could not start a browser. Give the person the address below.');
     }
     const forwarded = address.ports.length
@@ -125,6 +83,28 @@ export function requests(p: DeskPorts, box: string) {
     }
   }
 
+  /** The list of what lies for agents, or one of it sent over. */
+  async function lend(peer: Peer, from: Connection, data: string | undefined, request: any): Promise<Answer | undefined> {
+    const no = (text: string): Answer => ({ ok: false, text: `Not taken: ${text}` });
+    const { name } = request;
+    if (name !== undefined && !plainName(name)) return no('the laptop does not accept that name.');
+    try {
+      const folder = await p.box.forAgents(box, peer.host.name);
+      const lying = await p.box.lies(box, peer.host.name);
+      if (name === undefined) return { ok: true, text: listing(lying, folder) };
+      const one = lying.find((l) => l.name === name);
+      if (!one) return no(`there is no "${name}" in ${folder}. "mailroom take" lists what is there.`);
+      if (peer.connection !== from || !data) return;
+      const sent = await from.deliver(one.path, data, request.id);
+      if (sent === 'cut') return;
+      if (sent !== 'ok') return no(`${sent.problem} Run this again once that is mended.`);
+      return { ok: true, text: one.left ? ` ${one.left} symbolic link(s) or special files were left out.` : '' };
+    } catch (e) {
+      // A folder that may not be read is for the agent to hear, in these words.
+      return no(`the laptop could not read its box (${(e as Error).message}).`);
+    }
+  }
+
   async function remember(key: string, given: Given) {
     const old = p.clock.now() - DONE_KEPT;
     done![key] = { ok: given.ok, text: given.text, ports: given.ports, at: p.clock.now() };
@@ -134,27 +114,54 @@ export function requests(p: DeskPorts, box: string) {
     await next;
   }
 
-  function take(peer: Peer, message: any): Promise<void> {
-    if (message.t === 'closed' && isPort(message.port) && forwards.get(message.port)?.connection === peer.connection)
-      return unforward(message.port);
-    const request = message.t === 'request' ? message.request : undefined;
-    if (!request || !isId(request.id) || (request.kind !== 'open' && request.kind !== 'give')) return Promise.resolve();
-    const key = `${peer.host.name}/${request.id}`;
-    // What the request came over. After any wait the peer may have another one, and what was done for this one is gone.
-    const from = peer.connection;
-    const data = peer.data;
-    if (!from) return Promise.resolve();
-    const inTurn = <T>(run: () => Promise<T>) => {
-      const turn = opening.then(run);
-      opening = turn.catch(p.service.fault);
-      return turn;
+  /** A show or an end of it: doing it twice changes nothing, so it is not remembered. Handled in the order they came. */
+  async function shows(peer: Peer, from: Connection, request: any) {
+    const answer = (ok: boolean, text: string) => {
+      if (peer.connection === from) from.send({ t: 'answer', id: request.id, ok, text });
     };
+    if (request.kind === 'hide') {
+      if (!isPort(request.port)) return;
+      if ((await held.hide(peer, from, request.port)) !== 'changed') answer(true, `Port ${request.port} is not shown any more.`);
+      return;
+    }
+    const one = held.target(request.port, request.to);
+    if (!one) return answer(false, 'Not shown: the laptop does not accept that port or address.');
+    const made = await held.show(peer, from, one.port, one.to);
+    if (made === 'changed') return;
+    if (made === 'shown') return answer(true, `Shown on the person's laptop at port ${one.port}.`);
+    const text =
+      made === 'failed'
+        ? `port ${one.port} could not be forwarded to the laptop. Run this again.`
+        : made === 'taken'
+          ? `port ${one.port} is already in use on the laptop. Pick another port.`
+          : `a sign-in is using port ${one.port} on the laptop. Pick another port, or try again in 10 minutes.`;
+    answer(false, `Not shown: ${text}`);
+  }
+
+  function take(peer: Peer, message: any): Promise<void> {
+    // What the message came over. After any wait the peer may have another one, and what was done for this one is gone.
+    const from = peer.connection;
+    if (!from) return Promise.resolve();
+    if (message.t === 'closed' && isPort(message.port)) return held.closed(peer, message.port);
+    if (message.t === 'shown') return held.shown(peer, from, message.ports).catch(p.service.fault);
+    const request = message.t === 'request' ? message.request : undefined;
+    if (!request || !isId(request.id)) return Promise.resolve();
+    const key = `${peer.host.name}/${request.id}`;
+    const data = peer.data;
+    if (request.kind === 'show' || request.kind === 'hide') return shows(peer, from, request).catch(p.service.fault);
+    if (request.kind !== 'open' && request.kind !== 'give' && request.kind !== 'take') return Promise.resolve();
     const job: Promise<void> = (jobs.get(key) ?? Promise.resolve())
       .then(async () => {
+        if (request.kind === 'take') {
+          // Wanted now or not at all, and doing it again changes nothing: it is not remembered.
+          const lent = await lend(peer, from, data, request);
+          if (lent && peer.connection === from) from.send({ t: 'answer', id: request.id, ...lent });
+          return;
+        }
         await record();
         let given: Given | undefined = done![key];
         if (!given) {
-          given = request.kind === 'give' ? await give(peer, from, data, request) : await inTurn(() => open(peer, from, request));
+          given = request.kind === 'give' ? await give(peer, from, data, request) : await held.inTurn(() => open(peer, from, request));
           if (!given) return;
           await remember(key, given);
         }
@@ -163,11 +170,13 @@ export function requests(p: DeskPorts, box: string) {
         // comes again over the next connection, and is forwarded there without a second page.
         const ports = given.ports;
         if (ports?.length) {
-          const forwarding = await inTurn(async () => (peer.connection === from ? forward(peer, from, ports, false) : 'changed'));
-          if (forwarding === 'changed') return;
-          if ('problem' in forwarding) {
+          const forwarding = await held.inTurn(async () =>
+            peer.connection === from ? held.signIn(peer, from, ports, false) : { refused: 'changed' as const, port: 0 },
+          );
+          if (forwarding.refused === 'changed') return;
+          if (forwarding.refused) {
             ok = false;
-            text = `The page was opened on the person's laptop, but ${forwarding.problem}`;
+            text = `The page was opened on the person's laptop, but ${why(forwarding.refused, forwarding.port)}`;
           }
         }
         if (peer.connection === from) from.send({ t: 'answer', id: request.id, ok, text });
@@ -182,15 +191,9 @@ export function requests(p: DeskPorts, box: string) {
 
   return {
     take,
-    ports: (peer: Peer) => [...forwards].filter(([, f]) => f.peer === peer).map(([port]) => port),
+    ports: held.ports,
+    again: held.again,
+    lost: held.lost,
     busy: (peer: Peer) => [...jobs.keys()].filter((key) => key.startsWith(`${peer.host.name}/`)).length,
-    /** The connection is gone and its forwards with it. */
-    lost(peer: Peer) {
-      for (const [port, held] of forwards)
-        if (held.peer === peer) {
-          held.forget();
-          forwards.delete(port);
-        }
-    },
   };
 }

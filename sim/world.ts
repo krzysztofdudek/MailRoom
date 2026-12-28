@@ -20,6 +20,9 @@ import { simulatedListeners } from './ports/listeners.ts';
 import type { Ports } from './ports/listeners.ts';
 import { emptyMail, simulatedMailbox } from './ports/mailbox.ts';
 import { simulatedPrograms } from './ports/programs.ts';
+import { simulatedNetwork } from './ports/network.ts';
+import type { Tailscale } from './ports/network.ts';
+import { simulatedPages } from './ports/pages.ts';
 import { simulatedService } from './ports/service.ts';
 import type { Kept } from './ports/service.ts';
 import { simulatedSettings } from './ports/settings.ts';
@@ -30,6 +33,12 @@ program Attic 8080               a program there listens on a port       stop At
 file Attic report.pdf            a file appears in the agent's folder    remove Attic report.pdf
 link Attic short report.pdf      a symbolic link there
 marta signs-in                   Marta signs in on the newest page of her browser
+container Attic 172.17.0.2:8080  a page answers at another address that Attic can reach
+tailscale Attic on|refuses|off   Attic has Tailscale, may not use it, or has none
+tailscale Attic serves 8080 <to> somebody else shares a port there        tailscale Attic shows
+marta opens <link>               Marta opens a link in her browser
+marta puts Attic a.txt [bytes]   Marta puts a file into the folder for agents of Attic      marta links Attic <name> <path>
+ls Attic                         what the agent's folder there holds          interrupt Attic  its commands are stopped
 look                             Marta's box and browser, and who is signed in
 desk sleeps | wakes              desk takes 5000 | frees 5000            desk browser breaks | works | desk damages record
 cut Attic | allow Attic          the connection breaks, and may be made again
@@ -37,7 +46,7 @@ restart Attic | restart service
 uninstall Attic | install Attic  Mail Room there                          rsync Attic goes | comes
 clock 10m                        time passes (s, m, h)
 hold <operation> | release <operation>
-  operations: mailbox.post files.offer mailbox.answer hosts.forward browser.open box.stage hosts.fetch box.place finished.read finished.write`;
+  operations: mailbox.post files.offer mailbox.answer hosts.forward browser.open box.stage hosts.fetch box.place finished.read finished.write mailbox.show pages.answers network.share hosts.deliver files.land`;
 
 const HOME = '/home/dev';
 const ROOT = `${HOME}/.oma/mail-room`;
@@ -59,7 +68,10 @@ function machine(name: string, computer: Computer) {
     installed: new Set(['rsync']),
     mailroom: true,
     cut: false,
-    programs: new Set<Program>(),
+    programs: new Set<Program & { listens?: boolean }>(),
+    others: new Set<string>(),
+    landings: new Map<string, Program>(),
+    tailscale: { state: 'off', name: `${name.toLowerCase()}.example.ts.net`, serves: new Map() } as Tailscale,
   };
 }
 
@@ -86,7 +98,7 @@ export function openWorld() {
           : host.mailroom ? undefined
           : { problem: 'No such file or directory', absent: true },
         listen(line) {
-          const program = start(host);
+          const program = Object.assign(start(host), { listens: true });
           void makeHost(hostPorts(host, program)).listen(line).catch(fault);
           return () => {};
         },
@@ -123,11 +135,37 @@ export function openWorld() {
       system: 'linux',
       clock: calendar.clock(program),
       mailbox: simulatedMailbox(on.mail, program, calendar.stir, ROOT),
-      files: simulatedFiles(on.disk, on.offers, program, ROOT),
+      files: simulatedFiles(on.disk, on.offers, program, ROOT, on.landings),
       listeners: simulatedListeners(on.ports),
       programs: simulatedPrograms(on.installed),
+      pages: simulatedPages((url) => answering(on, url), program),
+      network: simulatedNetwork(on.tailscale, program),
       settings: simulatedSettings(on === desk ? settings : {}),
     };
+  }
+
+  /** What a request from `on` to this address reaches. */
+  function answering(on: ReturnType<typeof machine>, address: string): string | undefined {
+    const url = new URL(address);
+    const port = Number(url.port);
+    if (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]')
+      return on.ports.has(port) ? `port ${port}` : undefined;
+    if (url.hostname === on.tailscale.name) {
+      const to = on.tailscale.serves.get(port);
+      return to === undefined ? undefined : answering(on, to);
+    }
+    return on.others.has(url.host) ? url.host : undefined;
+  }
+
+  /** Marta's browser: `*.localhost` is Desk itself, and what answers on a port there is what is forwarded to it. */
+  function visit(address: string): string {
+    const url = URL.parse(address);
+    if (!url) return 'That is no link.';
+    const tailnet = hosts.find((h) => h.tailscale.name === url.hostname);
+    const forward = url.hostname.endsWith('.localhost') ? desk.ports.get(Number(url.port)) : undefined;
+    const host = tailnet ?? hosts.find((h) => h.name.toLowerCase() === forward?.forwardOf);
+    const reached = host && answering(host, tailnet ? address : `http://${forward!.to}`);
+    return reached ? `The page of ${host!.name}, from ${reached}.` : `The browser cannot reach ${address}`;
   }
 
   function laptopPorts(program: Program) {
@@ -251,7 +289,35 @@ export function openWorld() {
       case 'remove':
         remove(host(one).disk, `${HOME}/${two}`);
         break;
+      case 'ls':
+        return under(host(one).disk, HOME)
+          .filter((path) => typeof host(one).disk.get(path) === 'string')
+          .map((path) => path.slice(HOME.length + 1))
+          .sort()
+          .join('\n');
+      case 'interrupt':
+        for (const program of host(one).programs) if (!program.listens) kill(host(one), program);
+        for (const run of runs) if (!run.done && run.line.startsWith(`${host(one).name}$`)) Object.assign(run, { done: true, told: true, text: 'killed' });
+        break;
+      case 'container':
+        host(one).others.add(two);
+        break;
+      case 'tailscale': {
+        const tailscale = host(one).tailscale;
+        if (two === 'shows') return [...tailscale.serves].map(([port, to]) => `${port} -> ${to}`).join(', ') || 'nothing';
+        if (two === 'serves') tailscale.serves.set(Number(three), words[4]);
+        else if (two === 'on' || two === 'refuses' || two === 'off') tailscale.state = two;
+        else throw new Error(`Tailscale cannot "${two}"`);
+        break;
+      }
       case 'marta':
+        if (one === 'opens') return visit(two);
+        if (one === 'puts' || one === 'links') {
+          const path = `${BOX}/${host(two).name}/For agents/${three}`;
+          const content = `marta:${host(two).name}:${three}`;
+          write(desk.disk, path, one === 'links' ? { link: words[4] } : words[4] ? content.padEnd(Number(words[4]), '.') : content);
+          break;
+        }
         if (one === 'signs-in') {
           const result = signIn();
           await settled();
@@ -324,17 +390,26 @@ export function openWorld() {
       if (!forwardedAt.has(port)) forwardedAt.set(port, calendar.now());
       if (desk.computer.asleep) continue;
       const host = hosts.find((h) => h.name.toLowerCase() === entry.forwardOf)!;
+      // Between an end of a show and the laptop hearing of it, the forward may still stand.
+      const held = ['mailbox.post', 'hosts.forward'].some((operation) => pace.stands(operation));
+      const shown = host.mail.shown.has(port);
       if (!wire.open.has(entry.forwardOf)) out.push(`port ${port} is forwarded without a connection`);
-      else if (!pace.stands('browser.open') && !host.ports.has(port)) out.push(`port ${port} stays forwarded though nothing listens on ${host.name}`);
-      if (calendar.now() - Math.max(openedAt, forwardedAt.get(port)!) > OPEN_LASTS + 5000) out.push(`port ${port} is forwarded longer than 10 minutes`);
+      else if (!shown && !held && !pace.stands('browser.open') && !host.ports.has(port)) out.push(`port ${port} stays forwarded though nothing listens on ${host.name}`);
+      if (shown) forwardedAt.set(port, calendar.now());
+      else if (!held && calendar.now() - Math.max(openedAt, forwardedAt.get(port)!) > OPEN_LASTS + 5000) out.push(`port ${port} is forwarded longer than 10 minutes`);
     }
     for (const port of forwardedAt.keys()) if (!desk.ports.get(port)?.forwardOf) forwardedAt.delete(port);
     for (const path of listing()) {
-      const [owner] = path.slice(BOX.length + 1).split('/');
-      if (!String(desk.disk.get(path)).startsWith(`${owner}:`)) out.push(`${path} did not come from ${owner}`);
+      const [owner, inside] = path.slice(BOX.length + 1).split('/');
+      const from = inside === 'For agents' ? `marta:${owner}:` : `${owner}:`;
+      if (!String(desk.disk.get(path)).startsWith(from)) out.push(`${path} did not come from ${owner}`);
     }
     for (const [path, content] of seen) if (desk.disk.get(path) !== content) out.push(`${path} of Marta's is gone or written over`);
     for (const path of listing()) seen.set(path, desk.disk.get(path));
+    for (const host of hosts)
+      for (const [path, content] of host.disk)
+        if (typeof content === 'string' && content.startsWith('marta:') && !content.startsWith(`marta:${host.name}:`))
+          out.push(`${host.name} holds ${path}, which lay for another host`);
     for (const host of hosts)
       for (const id of host.mail.posted)
         if (!host.mail.requests.has(id) && !host.mail.answers.has(id) && !host.mail.taken.has(id)) out.push(`the request ${id} of ${host.name} is lost`);
@@ -372,7 +447,7 @@ export function openWorld() {
     log: kept.lines,
     settings,
     /** The names of what lies under a folder of Desk, hidden ones too. */
-    onDesk: (folder: string) => under(desk.disk, folder).slice(1).map((path) => path.slice(folder.length + 1)),
+    onDesk: (folder: string) => under(desk.disk, folder).filter((path) => path !== folder).map((path) => path.slice(folder.length + 1)),
     read: (path: string) => desk.disk.get(path),
     readOn: (name: 'Attic', path: string) => hosts[0].disk.get(follow(hosts[0].disk, `${HOME}/${path}`) ?? ''),
     waiting: () => hosts.flatMap((h) => [...h.mail.requests.values()].map((r) => (r === 'damaged' ? r : r.kind === 'open' ? r.url : r.name))),

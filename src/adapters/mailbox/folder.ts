@@ -1,7 +1,8 @@
-import { readdirSync, rmSync } from 'node:fs';
+import { linkSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { isId } from '../../domain/names.ts';
+import { isPort, isId } from '../../domain/names.ts';
 import { readRequest } from '../../domain/talk.ts';
+import type { Shown } from '../../domain/shown.ts';
 import type { Ended } from '../../domain/talk.ts';
 import type { Mailbox, Waiting } from '../../ports/mailbox.ts';
 import { alive, folder, readJson, readText, writeJson, writeText } from '../files/store.ts';
@@ -14,9 +15,12 @@ export function folderMailbox(root: string): Mailbox {
   const answers = join(data, 'answers');
   const beat = join(data, 'beat');
   const listener = join(data, 'listener');
+  const shown = join(data, 'shown');
+  const refused = join(data, 'refused.json');
+  const name = join(data, 'name');
   const file = (where: string, id: string) => join(where, `${id}.json`);
-  const prepare = () => [data, requests, answers].forEach(folder);
-  const ids = (where: string) => {
+  const prepare = () => [data, requests, answers, shown].forEach(folder);
+  const stems = (where: string) => {
     let names: string[];
     try {
       names = readdirSync(where).sort();
@@ -24,8 +28,9 @@ export function folderMailbox(root: string): Mailbox {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
       return [];
     }
-    return names.filter((n) => n.endsWith('.json') && isId(n.slice(0, -5))).map((n) => n.slice(0, -5));
+    return names.filter((n) => n.endsWith('.json')).map((n) => n.slice(0, -5));
   };
+  const ids = (where: string) => stems(where).filter(isId);
   /** Another command may take the file away at any moment; a damaged one reads as nothing. */
   const read = (path: string) => {
     try {
@@ -96,5 +101,49 @@ export function folderMailbox(root: string): Mailbox {
       return async () => readText(listener) === token;
     },
     claimed: async () => readText(listener) !== undefined,
+    async show(entry) {
+      prepare();
+      const beside = join(shown, `${entry.port}.${process.pid}.${++claims}.new`);
+      writeJson(beside, entry);
+      try {
+        // Unlike a rename, a link never replaces what is there.
+        linkSync(beside, file(shown, String(entry.port)));
+        return true;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+        return false;
+      } finally {
+        rmSync(beside, { force: true });
+      }
+    },
+    // Beside the entry, so that nothing brings back one that was just taken away.
+    async made(port, id) {
+      prepare();
+      writeText(join(shown, `${port}.made`), id);
+    },
+    async hide(port) {
+      rmSync(file(shown, String(port)), { force: true });
+      rmSync(join(shown, `${port}.made`), { force: true });
+    },
+    async shown() {
+      return stems(shown)
+        .flatMap((stem) => {
+          const entry = read(file(shown, stem));
+          if (!entry || !isPort(entry.port)) return [];
+          const made = readText(join(shown, `${stem}.made`)) === entry.id;
+          return [(made ? { ...entry, made } : entry) as Shown];
+        })
+        .sort((a, b) => a.port - b.port);
+    },
+    async refused(list) {
+      prepare();
+      writeJson(refused, list);
+    },
+    refusals: async () => read(refused) || [],
+    async named(value) {
+      prepare();
+      writeText(name, value);
+    },
+    name: async () => readText(name),
   };
 }

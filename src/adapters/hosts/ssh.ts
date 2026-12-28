@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { lineReader } from '../../domain/talk.ts';
 import type { Host } from '../../domain/settings.ts';
 import type { Clock } from '../../ports/clock.ts';
-import type { Hosts } from '../../ports/hosts.ts';
+import type { Fetched, Hosts } from '../../ports/hosts.ts';
 import { folder } from '../files/store.ts';
 
 const run = (command: string, args: string[]) =>
@@ -14,7 +14,7 @@ const run = (command: string, args: string[]) =>
 
 export function sshHosts(ssh: string, cache: string, clock: Clock): Hosts {
   const controlOf = (host: Host) => join(cache, createHash('sha256').update(host.name).digest('hex').slice(0, 8));
-  const specs = (port: number) => [`127.0.0.1:${port}:localhost:${port}`, `[::1]:${port}:localhost:${port}`];
+  const specs = (port: number, to: string) => [`127.0.0.1:${port}:${to}`, `[::1]:${port}:${to}`];
 
   return {
     async unusable(hosts) {
@@ -71,34 +71,45 @@ export function sshHosts(ssh: string, cache: string, clock: Clock): Hosts {
       const onControl = (operation: string, spec: string) =>
         run(ssh, ['-F', 'none', '-o', `ControlPath=${control}`, '-o', 'BatchMode=yes', '-O', operation, '-L', spec, '--', host.ssh]);
 
+      /** A forward is ended by the same words that made it. */
+      const made = new Map<number, string>();
+
+      const copy = async (flags: string[], from: string, to: string): Promise<Fetched> => {
+        if (over) return 'cut';
+        // The host's name never reaches rsync: it goes through the open connection or not at all.
+        const through = `${ssh} -F none -o ControlPath=${control} -o ControlMaster=no -o ProxyCommand=false -o BatchMode=yes -o RemoteCommand=none`;
+        const failed = await new Promise<string | undefined>((done) =>
+          execFile('rsync', [...flags, '-e', through, from, to], { maxBuffer: 1 << 24 }, (error, _, stderr) =>
+            done(error ? stderr.trim().split('\n')[0] || error.message : undefined),
+          ),
+        );
+        if (failed === undefined) return 'ok';
+        // A connection that died takes a moment to say so.
+        await clock.pause(1000);
+        if (over || child.exitCode !== null) return 'cut';
+        return { problem: `rsync could not copy all of it, perhaps because of a broken link or an unreadable file (${failed.slice(0, 300)}).` };
+      };
+
       return {
         send(message) {
           if (child.stdin?.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
         },
-        async forward(port) {
-          const [four, six] = specs(port);
+        async forward(port, to = `localhost:${port}`) {
+          const [four, six] = specs(port, to);
           if (!(await onControl('forward', four))) return false;
           await onControl('forward', six);
+          made.set(port, to);
           return true;
         },
         async cancel(port) {
-          for (const spec of specs(port)) await onControl('cancel', spec);
+          const to = made.get(port);
+          if (to === undefined) return;
+          made.delete(port);
+          for (const spec of specs(port, to)) await onControl('cancel', spec);
         },
-        async fetch(data, id, into) {
-          if (over) return 'cut';
-          // The host's name never reaches rsync: it goes through the open connection or not at all.
-          const through = `${ssh} -F none -o ControlPath=${control} -o ControlMaster=no -o ProxyCommand=false -o BatchMode=yes -o RemoteCommand=none`;
-          const failed = await new Promise<string | undefined>((done) =>
-            execFile('rsync', ['-rtL', '-e', through, `mailroom:${data}/give/${id}/`, `${into}/`], { maxBuffer: 1 << 24 }, (error, _, stderr) =>
-              done(error ? stderr.trim().split('\n')[0] || error.message : undefined),
-            ),
-          );
-          if (failed === undefined) return 'ok';
-          // A connection that died takes a moment to say so.
-          await clock.pause(1000);
-          if (over || child.exitCode !== null) return 'cut';
-          return { problem: `rsync could not copy all of it, perhaps because of a broken link or an unreadable file (${failed.slice(0, 300)}).` };
-        },
+        fetch: (data, id, into) => copy(['-rtL'], `mailroom:${data}/give/${id}/`, `${into}/`),
+        // Without -L and -l, rsync leaves every link where it is.
+        deliver: (path, data, id) => copy(['-rt'], path, `mailroom:${data}/take/${id}/got/`),
         close: () => void child.kill(),
       };
     },
