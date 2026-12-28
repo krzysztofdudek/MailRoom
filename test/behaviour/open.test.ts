@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { openWorld } from '../../sim/world.ts';
+
+const started = async () => {
+  const world = openWorld();
+  await world.ready();
+  return world;
+};
+
+test('a sign-in opens on Desk, returns through a forward, and the forward ends with it', async () => {
+  const world = await started();
+  assert.match(await world.do('tool Attic 5000'), /^Opened in the browser.*Port 5000[\s\S]*Address: https:\/\/id\.example/);
+  assert.match(await world.do('look'), /forwarded: 5000 from attic[\s\S]*port 5000: waits/);
+  assert.match(await world.do('marta signs-in'), /^Signed in/);
+  assert.match(await world.do('look'), /forwarded: nothing[\s\S]*signed in/);
+});
+
+test('a sign-in whose port nobody listens on is refused after 5 seconds', async () => {
+  const world = await started();
+  assert.equal(await world.do('Attic$ mailroom open http://localhost:5000/'), 'still running');
+  assert.match(await world.do('clock 5s'), /nothing on this computer listens on port 5000/);
+});
+
+test('a port that a program on Desk has is refused, and nothing is forwarded or opened', async () => {
+  const world = await started();
+  await world.do('desk takes 5000');
+  assert.match(await world.do('tool Attic 5000'), /^Not opened on the person's laptop: port 5000 is already in use/);
+  assert.match(await world.do('look'), /browser: no page\nforwarded: nothing/);
+});
+
+test('a forward ends after 10 minutes', async () => {
+  const world = await started();
+  await world.do('tool Attic 5000');
+  await world.do('clock 9m');
+  assert.match(await world.do('look'), /forwarded: 5000/);
+  await world.do('clock 1m');
+  assert.match(await world.do('look'), /forwarded: nothing/);
+});
+
+test('when the browser cannot start, nothing stays forwarded', async () => {
+  const world = await started();
+  await world.do('desk browser breaks');
+  assert.match(await world.do('tool Attic 5000'), /could not start a browser/);
+  assert.match(await world.do('look'), /forwarded: nothing/);
+});
+
+test('a request waits while Desk sleeps and goes when it is back', async () => {
+  const world = await started();
+  await world.do('desk sleeps');
+  await world.do('clock 2m');
+  assert.match(await world.do('Attic$ mailroom open https://example.org/?code=secret'), /not connected[\s\S]*waits/);
+  const status = await world.do('Attic$ mailroom status');
+  assert.match(status, /open a page at example\.org/);
+  assert.doesNotMatch(status, /secret/);
+  await world.do('desk wakes');
+  await world.do('clock 30s');
+  assert.deepEqual(world.screen.tabs, ['https://example.org/?code=secret']);
+});
+
+test('a page whose tool has given up is not opened', async () => {
+  const world = await started();
+  await world.do('desk sleeps');
+  await world.do('clock 2m');
+  await world.do('tool Attic 5000');
+  await world.do('stop Attic 5000');
+  await world.do('desk wakes');
+  await world.do('clock 30s');
+  assert.deepEqual(world.screen.tabs, []);
+});
+
+test('two tools on two hosts want one port: the first has it, the second is told', async () => {
+  const world = await started();
+  await world.do('hold browser.open');
+  assert.equal(await world.do('tool Attic 5000'), 'still running');
+  await world.reached('browser.open');
+  assert.equal(await world.do('tool Cellar 5000'), 'still running');
+  const out = await world.do('release browser.open');
+  assert.match(out, /Attic\$[^\n]*\nOpened/);
+  assert.match(out, /Cellar\$[^\n]*\nNot opened[^\n]*port 5000 is already in use/);
+  assert.match(await world.do('marta signs-in'), /tool on Attic/);
+});
+
+test('a finished request that is asked again is only answered again, also after a restart', async () => {
+  const world = await started();
+  await world.do('hold mailbox.answer');
+  await world.do('Attic$ mailroom open https://example.org/once');
+  await world.reached('mailbox.answer');
+  await world.do('restart service');
+  await world.do('clock 30s');
+  await world.do('release mailbox.answer');
+  assert.deepEqual(world.screen.tabs, ['https://example.org/once']);
+});
+
+test('a broken connection takes its forwards, and Mail Room connects again', async () => {
+  const world = await started();
+  await world.do('tool Attic 5000');
+  await world.do('cut Attic');
+  assert.match(await world.do('look'), /forwarded: nothing/);
+  assert.match(await world.do('Desk$ mailroom status'), /Attic: not connected\n[\s\S]*Cannot reach Attic \(Connection refused\)/);
+  await world.do('allow Attic');
+  await world.do('clock 30s');
+  assert.match(await world.do('Desk$ mailroom status'), /Attic: connected/);
+});
+
+test('a host sees nothing of the other', async () => {
+  const world = await started();
+  await world.do('desk sleeps');
+  await world.do('clock 2m');
+  await world.do('Cellar$ mailroom open https://cellar.example/x');
+  assert.doesNotMatch(await world.do('Attic$ mailroom status'), /cellar/i);
+});
