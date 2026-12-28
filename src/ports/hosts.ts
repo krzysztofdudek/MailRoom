@@ -6,7 +6,8 @@ export type Gone = { problem: string; absent: boolean };
 
 export type Connection = {
   send(message: object): void;
-  forward(port: number): Promise<boolean>;
+  /** A port of this computer to a `host:port` as the host sees it, its own port of the same number when none is named. */
+  forward(port: number, to?: string): Promise<boolean>;
   cancel(port: number): Promise<void>;
   /** Copies what is offered under this id into the folder, as `item`. */
   fetch(data: string, id: string, into: string): Promise<Fetched>;

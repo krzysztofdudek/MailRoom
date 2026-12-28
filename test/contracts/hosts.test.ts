@@ -35,6 +35,8 @@ function contract(side: string, make: () => Promise<Side>, skip?: string) {
     assert.deepEqual(await got[1].promise, { t: 'beat' });
     assert.equal(await connection.forward(47_113), true);
     await connection.cancel(47_113);
+    assert.equal(await connection.forward(47_113, '172.17.0.2:8080'), true);
+    await connection.cancel(47_113);
     const { data, into, read } = offer('a-00000001', 'hello');
     assert.equal(await connection.fetch(data, 'a-00000001', into), 'ok');
     assert.equal(read(), 'hello');
@@ -118,9 +120,13 @@ test('real hosts: asks a living connection to forward and fetch without reading 
   const connection = hosts.open({ name: 'Attic', ssh: 'attic', command: 'mailroom' }, { message: () => {}, gone: () => {} });
   await connection.forward(47_113);
   await connection.cancel(47_113);
+  await connection.forward(47_113, '172.17.0.2:8080');
+  await connection.cancel(47_113);
   await connection.fetch('/data', 'a-00000001', temporary());
   connection.close();
   const later = text(calls)!.split('\n').filter((line) => line && !line.includes('ControlMaster=yes'));
   assert.ok(later.length >= 5, later.join('\n'));
+  // A forward is ended by the same words that made it.
+  assert.equal(later.filter((line) => line.includes('-O cancel -L 127.0.0.1:47113:172.17.0.2:8080')).length, 1);
   for (const line of later) assert.match(line, /(^| )-F none /, line);
 });

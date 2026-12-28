@@ -83,6 +83,7 @@ export async function serve(p: LaptopPorts): Promise<{ refused: string } | { nam
 
   let last = p.clock.now();
   let beaten = 0;
+  let retrying = false;
   let forget: () => void;
   const tick = () => {
     const now = p.clock.now();
@@ -95,6 +96,13 @@ export async function serve(p: LaptopPorts): Promise<{ refused: string } | { nam
       for (const link of links) if (link.connected) link.connection?.send({ t: 'beat' });
     }
     report();
+    if (!retrying) {
+      retrying = true;
+      void desk
+        .again()
+        .catch(p.service.fault)
+        .finally(() => (retrying = false));
+    }
     forget = p.clock.after(TICK, tick);
   };
   forget = p.clock.after(TICK, tick);

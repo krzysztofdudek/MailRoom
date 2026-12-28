@@ -5,6 +5,8 @@ import type { Clock } from '../ports/clock.ts';
 import type { Files } from '../ports/files.ts';
 import type { Listeners } from '../ports/listeners.ts';
 import type { Line } from '../ports/line.ts';
+import type { Network } from '../ports/network.ts';
+import type { Pages } from '../ports/pages.ts';
 import type { Mailbox } from '../ports/mailbox.ts';
 import type { Programs } from '../ports/programs.ts';
 import type { SettingsFile } from '../ports/settings.ts';
@@ -15,6 +17,8 @@ export type HostPorts = {
   mailbox: Mailbox;
   files: Files;
   listeners: Listeners;
+  pages: Pages;
+  network: Network;
   programs: Programs;
   settings: SettingsFile;
 };

@@ -118,7 +118,7 @@ Attic: not connected
 Cannot reach Attic (Connection refused): check that it is on and that "ssh" to it works without a password; Mail Room keeps trying by itself.
 ```
 
-## mailroom show *(not built yet)*
+## mailroom show
 
 One link to what runs on a port of Attic.
 
@@ -139,7 +139,8 @@ It answers. The link works on the person's laptop, until "mailroom show --off 80
 - With Tailscale it is `tailscale serve`, on the same port. When that is refused, it takes the second way and says so.
 - `tailscale serve` is tried as this user, then with `sudo` if that asks for no password.
 - The name in the second link is the host's name in the settings of Desk, in small letters, with `-` for all but letters and digits: `My Box` is `my-box.localhost`.
-- A port that is shared for something else already, or taken on Desk, is refused with the advice to pick another one.
+- A port is a number from 1024 to 65535.
+- A port that is shared for something else already, or taken on Desk, is refused with the advice to pick another one. Desk keeps trying a shown port that was taken since, and forwards it once it is free.
 - The other address is `http`, a name or a number, and a port, with nothing after it. Desk checks it again. `https` is for Tailscale alone.
 - `mailroom show` alone lists what is shown, and beside each port what keeps it from working, such as a port that another program or another host has taken on Desk since. What is shown stays so over a cut, a sleep and a restart: Attic remembers it, and Desk forwards it again. While Desk is away, the second link is given all the same, with the words that it works when the laptop is back. A host that Desk never greeted does not know its name there: it says so and gives no link yet.
 

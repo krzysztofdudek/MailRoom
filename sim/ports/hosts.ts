@@ -58,11 +58,11 @@ export function simulatedHosts(wire: Wire, program: Program): Hosts {
       });
       const connection: Connection = {
         send: (message) => line.laptop.send(message),
-        async forward(port) {
+        async forward(port, to = `localhost:${port}`) {
           await program.step('hosts.forward');
           if (over || wire.ports.has(port)) return false;
           forwarded.add(port);
-          wire.ports.set(port, { by: `forward:${host.name}`, forwardOf: host.ssh });
+          wire.ports.set(port, { by: `forward:${host.name}`, forwardOf: host.ssh, to });
           wire.stir();
           return true;
         },

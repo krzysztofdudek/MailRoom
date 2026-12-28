@@ -28,7 +28,7 @@ mailroom laptop  ── ssh, one per host ──►  mailroom listen
 | Attic | `{"t":"request","request":{"id","created","kind":"open","url"}}` or `{…"kind":"give","name"}` | do this |
 | Desk | `{"t":"answer","id","ok","text"}` | done or refused, in words for the agent |
 | Attic | the same with `"kind":"show","port","to"`, `"kind":"hide","port"` or `"kind":"take","name"` *(not built yet)* | forward it, end that, list or send what lies for agents |
-| Attic | `{"t":"shown","ports":[{"port","to"}]}` after each `hello` *(not built yet)* | all that is to be forwarded from now on |
+| Attic | `{"t":"shown","ports":[{"port","to"}]}` after each `hello` | all that is to be forwarded from now on |
 | Desk | `{"t":"watch","port"}` | tell me when it stops listening |
 | Attic | `{"t":"closed","port"}` | it did |
 
@@ -38,7 +38,7 @@ Each side drops a line that it does not know, so the two may differ by a version
 
 `~/.oma/mail-room/`, or `MAILROOM_HOME`: `config` (`laptop.json`), `data` (requests, answers, what Desk finished), `cache` (sockets of SSH), `program`. Folders 0700, files 0600. That path holds no space, for the sake of SSH and rsync.
 
-Desk answers `shown` with `{"t":"shown","failed":[{"port","text"}]}` *(not built yet)*. A forward lives while something needs it: a sign-in, or that it is shown. Only one for a sign-in is watched and timed.
+Desk answers `shown` with `{"t":"shown","failed":[{"port","text"}]}`. A forward lives while something needs it: a sign-in, or that it is shown. Only one for a sign-in is watched and timed.
 
 ## The path says what a file is
 

@@ -1,5 +1,5 @@
 import { checkAddress } from '../domain/address.ts';
-import { isId, isPort } from '../domain/names.ts';
+import { isId, isPort, plainName } from '../domain/names.ts';
 import { AWAY_AFTER, OPEN_LASTS } from '../domain/talk.ts';
 import type { Request } from '../domain/talk.ts';
 import type { Line } from '../ports/line.ts';
@@ -7,6 +7,14 @@ import { end, sweep } from './common.ts';
 import type { HostPorts } from './common.ts';
 
 async function whyGone(p: HostPorts, request: Request): Promise<string | undefined> {
+  if (request.kind === 'show') {
+    if ((await p.mailbox.shown()).some((s) => s.port === request.port && s.to === request.to)) return;
+    return `Not shown: port ${request.port} was taken back before the laptop could forward it.`;
+  }
+  if (request.kind === 'hide') {
+    if (!(await p.mailbox.shown()).some((s) => s.port === request.port && s.way === 'laptop')) return;
+    return `Port ${request.port} is shown again.`;
+  }
   if (request.kind === 'give') {
     if (await p.files.offered(request.id)) return;
     return `Not given: "${request.name}" was moved or deleted before the laptop could fetch it. Run "mailroom give" again.`;
@@ -36,10 +44,25 @@ export async function listen(p: HostPorts, line: Line): Promise<void> {
         if (!(await newest())) return void (over = true);
         heard = p.clock.now();
         await p.mailbox.beat(heard);
-        if (message.t === 'hello') greeted = true;
+        if (message.t === 'hello') {
+          if (plainName(message.name)) await p.mailbox.named(message.name);
+          const ports = (await p.mailbox.shown()).filter((s) => s.way === 'laptop').map(({ port, to }) => ({ port, to }));
+          // In one step: a request sent after this one is newer than the list.
+          greeted = true;
+          line.send({ t: 'shown', ports });
+        }
+        if (message.t === 'shown' && Array.isArray(message.failed))
+          await p.mailbox.refused(
+            message.failed.flatMap((f: any) => (isPort(f?.port) && typeof f.text === 'string' ? [{ port: f.port, text: f.text }] : [])),
+          );
         if (message.t === 'watch' && isPort(message.port)) watched.add(message.port);
         if (message.t === 'answer' && isId(message.id) && typeof message.text === 'string') {
           const request = (await p.mailbox.waiting()).find((w) => w.id === message.id)?.request;
+          if (request?.kind === 'show') {
+            if (message.ok === true) await p.mailbox.refused((await p.mailbox.refusals()).filter((f) => f.port !== request.port));
+            // Refused when it was new: it is not shown. What was shown before stays, and the list says what is wrong.
+            else if ((await p.mailbox.shown()).some((s) => s.id === request.id)) await p.mailbox.hide(request.port);
+          }
           if (request) await end(p, message.id, request, { ok: message.ok === true, text: message.text });
         }
       });

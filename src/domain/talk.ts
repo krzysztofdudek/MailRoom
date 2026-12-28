@@ -7,7 +7,12 @@ export const DONE_KEPT = 30 * 24 * 3600_000;
 export const ENDED_KEPT = 24 * 3600_000;
 const MAX_LINE = 64 * 1024;
 
-export type Request = { id: string; created: number } & ({ kind: 'open'; url: string } | { kind: 'give'; name: string });
+export type Request = { id: string; created: number } & (
+  | { kind: 'open'; url: string }
+  | { kind: 'give'; name: string }
+  | { kind: 'show'; port: number; to: string }
+  | { kind: 'hide'; port: number }
+);
 export type Answer = { ok: boolean; text: string };
 export type Ended = Answer & { what: string; at: number };
 /** `ports`: those that have to be forwarded while this answer is true. */
@@ -19,10 +24,15 @@ export const isDone = (v: unknown): v is Done =>
 
 export function readRequest(raw: any): Request | undefined {
   if (!raw || !isId(raw.id)) return;
-  if (raw.kind === 'open' || raw.kind === 'give') return raw;
+  if (['open', 'give', 'show', 'hide'].includes(raw.kind)) return raw;
 }
 
-export const what = (r: Request) => (r.kind === 'give' ? `give "${r.name}"` : `open a page at ${URL.parse(r.url)?.host}`);
+export function what(r: Request) {
+  if (r.kind === 'give') return `give "${r.name}"`;
+  if (r.kind === 'show') return `show port ${r.port}`;
+  if (r.kind === 'hide') return `stop showing port ${r.port}`;
+  return `open a page at ${URL.parse(r.url)?.host}`;
+}
 
 export const age = (ms: number) => (ms < 120_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`);
 

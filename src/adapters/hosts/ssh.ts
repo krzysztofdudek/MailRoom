@@ -14,7 +14,7 @@ const run = (command: string, args: string[]) =>
 
 export function sshHosts(ssh: string, cache: string, clock: Clock): Hosts {
   const controlOf = (host: Host) => join(cache, createHash('sha256').update(host.name).digest('hex').slice(0, 8));
-  const specs = (port: number) => [`127.0.0.1:${port}:localhost:${port}`, `[::1]:${port}:localhost:${port}`];
+  const specs = (port: number, to: string) => [`127.0.0.1:${port}:${to}`, `[::1]:${port}:${to}`];
 
   return {
     async unusable(hosts) {
@@ -71,18 +71,25 @@ export function sshHosts(ssh: string, cache: string, clock: Clock): Hosts {
       const onControl = (operation: string, spec: string) =>
         run(ssh, ['-F', 'none', '-o', `ControlPath=${control}`, '-o', 'BatchMode=yes', '-O', operation, '-L', spec, '--', host.ssh]);
 
+      /** A forward is ended by the same words that made it. */
+      const made = new Map<number, string>();
+
       return {
         send(message) {
           if (child.stdin?.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
         },
-        async forward(port) {
-          const [four, six] = specs(port);
+        async forward(port, to = `localhost:${port}`) {
+          const [four, six] = specs(port, to);
           if (!(await onControl('forward', four))) return false;
           await onControl('forward', six);
+          made.set(port, to);
           return true;
         },
         async cancel(port) {
-          for (const spec of specs(port)) await onControl('cancel', spec);
+          const to = made.get(port);
+          if (to === undefined) return;
+          made.delete(port);
+          for (const spec of specs(port, to)) await onControl('cancel', spec);
         },
         async fetch(data, id, into) {
           if (over) return 'cut';

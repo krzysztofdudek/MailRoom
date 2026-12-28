@@ -42,11 +42,39 @@ function contract(side: string, make: () => Mailbox) {
   });
 }
 
+function ofShown(side: string, make: () => Mailbox) {
+  test(`${side} mailbox: of two that show a port one wins, and what is shown is kept by port`, async () => {
+    const mailbox = make();
+    await mailbox.prepare();
+    const entry = (port: number, id: string) => ({ id, port, to: `http://localhost:${port}`, way: 'laptop' as const });
+    assert.equal(await mailbox.show(entry(9000, 'a-00000001')), true);
+    assert.deepEqual(await Promise.all([mailbox.show(entry(8080, 'a-00000002')), mailbox.show(entry(8080, 'a-00000003'))]), [true, false]);
+    assert.deepEqual(await mailbox.shown(), [entry(8080, 'a-00000002'), entry(9000, 'a-00000001')]);
+    await mailbox.hide(8080);
+    await mailbox.hide(8080);
+    assert.deepEqual(await mailbox.shown(), [entry(9000, 'a-00000001')]);
+  });
+  test(`${side} mailbox: keeps what the laptop calls this computer, and what it last could not forward`, async () => {
+    const mailbox = make();
+    assert.equal(await mailbox.name(), undefined);
+    assert.deepEqual(await mailbox.refusals(), []);
+    await mailbox.named('Attic');
+    await mailbox.refused([{ port: 8080, text: 'in use' }]);
+    assert.equal(await mailbox.name(), 'Attic');
+    assert.deepEqual(await mailbox.refusals(), [{ port: 8080, text: 'in use' }]);
+  });
+}
+
 contract('simulated', () => {
   const calendar = makeCalendar(makePace(), 0);
   return simulatedMailbox(emptyMail(), calendar.start({ offset: 0, asleep: false }), calendar.stir, '/home/dev/.oma/mail-room');
 });
 contract('real', () => folderMailbox(temporary()));
+ofShown('simulated', () => {
+  const calendar = makeCalendar(makePace(), 0);
+  return simulatedMailbox(emptyMail(), calendar.start({ offset: 0, asleep: false }), calendar.stir, '/home/dev/.oma/mail-room');
+});
+ofShown('real', () => folderMailbox(temporary()));
 
 test('real mailbox: only its owner can read what waits', async () => {
   const root = temporary();
