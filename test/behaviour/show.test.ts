@@ -253,3 +253,12 @@ test('a port whose Tailscale is gone is shown on the laptop instead', async () =
   assert.match(await world.do('Attic$ mailroom show 8080'), /^http:\/\/attic\.localhost:8080\/\nThere is no Tailscale here any more\. It answers\./);
   assert.match(await world.do(`marta opens ${LINK}`), /^The page of Attic/);
 });
+
+test('of two shows of one port at once, neither takes the share of the other for somebody else\'s', async () => {
+  const world = await started('program Attic 8080', 'tailscale Attic on', 'hold network.share', 'Attic$ mailroom show 8080');
+  await world.reached('network.share');
+  await world.play(['hold network.shared', 'Attic$ mailroom show 8080']);
+  await world.reached('network.shared');
+  await world.play(['release network.share', 'release network.shared']);
+  for (const run of world.runs) assert.match(run.text!, /^https:\/\/attic\.example\.ts\.net:8080\/\nIt answers\. The link works on each device/);
+});

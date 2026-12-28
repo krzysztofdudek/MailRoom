@@ -6,6 +6,7 @@ export type Tailscale = { state: 'on' | 'refuses' | 'down' | 'off'; name: string
 export const simulatedNetwork = (tailscale: Tailscale, program: Program): Network => ({
   name: async () => (tailscale.state === 'off' || tailscale.state === 'down' ? undefined : tailscale.name),
   async shared(port) {
+    await program.step('network.shared');
     if (tailscale.state === 'off') return 'absent';
     if (tailscale.state === 'down') return 'unreadable';
     const to = tailscale.serves.get(port);

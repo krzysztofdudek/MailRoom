@@ -64,7 +64,9 @@ async function add(p: HostPorts, port: number, to = `http://localhost:${port}`):
     return refuse(`Not shown: port ${port} is shared for something else already. Pick another port.`);
   }
   // Somebody set it up by hand, perhaps for something they rely on: its link is given, and it is never ours to end.
-  if (typeof share === 'object' && !entry.made) {
+  // Read again: another "show" of this port may have made that share since the entry was read.
+  const later = typeof share === 'object' && !entry.made ? (await p.mailbox.shown()).find((s) => s.id === entry.id) : undefined;
+  if (typeof share === 'object' && !entry.made && !later?.made) {
     await back();
     const theirs = `https://${tailscale ?? (await p.network.name())}:${port}/`;
     const answers = (await p.pages.answers(theirs, CERTIFICATE_PATIENCE)) ? 'It answers.' : 'The link does not answer yet.';
