@@ -1,4 +1,5 @@
 import { EXAMPLE, readSettings } from '../domain/settings.ts';
+import { age } from '../domain/talk.ts';
 import type { LaptopPorts } from './serve.ts';
 
 /** `away`: it mends itself, because the service keeps trying. */
@@ -12,8 +13,11 @@ export async function laptopStatus(p: LaptopPorts, said: string[]): Promise<Prob
   if ('refused' in read)
     return [{ text: `The settings file ${p.settings.path} is missing or broken (${read.refused}): write it as ${EXAMPLE} and start "mailroom laptop" again.` }];
   const state = await p.service.read();
-  if (!state || !state.alive || p.clock.now() - state.at > 20_000)
-    return [{ text: 'No host is connected because "mailroom laptop" is not running: start it.' }];
+  if (!state || !state.alive || p.clock.now() - state.at > 20_000) {
+    const end = await p.service.failure();
+    const last = end ? ` (it last said, ${age(p.clock.now() - end.at)} ago: ${end.words.replace(/\.$/, '')})` : '';
+    return [{ text: `No host is connected because "mailroom laptop" is not running${last}: start it.` }];
+  }
   const down: string[] = [];
   const absent: string[] = [];
   for (const h of state.hosts) {

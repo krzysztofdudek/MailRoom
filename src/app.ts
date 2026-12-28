@@ -1,5 +1,6 @@
 import { agentHears } from './domain/agents.ts';
 import { isLaptop } from './domain/laptop.ts';
+import { lastWords } from './domain/words.ts';
 import type { Line } from './ports/line.ts';
 import { give } from './host/give.ts';
 import { listen } from './host/listen.ts';
@@ -12,8 +13,8 @@ import type { HostPorts, Said } from './host/common.ts';
 import { serve } from './laptop/serve.ts';
 import type { LaptopPorts } from './laptop/serve.ts';
 import { laptopStatus } from './laptop/status.ts';
-
 import type { Problem } from './laptop/status.ts';
+
 export const USAGE = `Mail Room: a bridge from this computer to the person's laptop.
   mailroom open <url>           open a web page, or finish a sign-in, in the browser on the laptop
   mailroom give <path> [name]   put a file or a folder into the box on the laptop
@@ -32,7 +33,14 @@ export const makeHost = (ports: HostPorts) => ({
   listen: (line: Line) => listen(ports, line),
 });
 
-export const makeLaptop = (ports: LaptopPorts) => ({ serve: () => serve(ports) });
+export const makeLaptop = (ports: LaptopPorts) => ({
+  serve: () => serve(ports),
+  /** A fault that ends the service. */
+  async fault(error: unknown) {
+    ports.service.fault(error);
+    await ports.service.failed(lastWords(`it ended by a fault: ${(error as Error)?.message ?? error}`));
+  },
+});
 
 async function status(host: HostPorts, laptop: LaptopPorts): Promise<Said> {
   const said: string[] = [];

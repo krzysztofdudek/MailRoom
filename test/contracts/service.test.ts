@@ -24,8 +24,28 @@ function contract(side: string, make: () => Service) {
   });
 }
 
-contract('simulated', () => {
+function words(side: string, make: () => Service) {
+  test(`${side} service: keeps the last words of an end until a good start or a stop`, async () => {
+    const service = make();
+    assert.equal(await service.failure(), undefined);
+    await service.failed('it has no "hosts" list');
+    const kept = await service.failure();
+    assert.equal(kept?.words, 'it has no "hosts" list');
+    assert.equal(typeof kept?.at, 'number');
+    await service.claim();
+    assert.equal(await service.failure(), undefined);
+    await service.failed('x');
+    await service.end();
+    assert.equal(await service.failure(), undefined);
+  });
+}
+
+const simulated = () => {
   const calendar = makeCalendar(makePace(), 0);
   return simulatedService({ lines: [], faults: [] }, calendar.start({ offset: 0, asleep: false }), calendar.now);
-});
-contract('real', () => fileService(temporary(), systemClock(), () => {}));
+};
+const real = () => fileService(temporary(), systemClock(), () => {});
+contract('simulated', simulated);
+contract('real', real);
+words('simulated', simulated);
+words('real', real);

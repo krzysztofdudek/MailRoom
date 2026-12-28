@@ -39,3 +39,9 @@ test('the shipped program: a second listen replaces the first', async () => {
   await first.ended;
   assert.equal(second.code(), null);
 });
+
+test('the shipped program: what ends the service by a fault is found by status, without a name of a file', { skip }, async () => {
+  const { code, status } = await made.faulted();
+  assert.equal(code, 1);
+  assert.match(status, /is not running \(it last said, \d+ s ago: it ended by a fault: ENOTDIR[^/]*\): start it\./);
+});

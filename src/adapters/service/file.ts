@@ -8,14 +8,16 @@ const STALE = 20_000;
 
 export function fileService(data: string, clock: Clock, say: (line: string) => void): Service {
   const path = join(data, 'laptop-status.json');
-  const read = () => {
+  const words = join(data, 'laptop-failure.json');
+  const kept = <T>(file: string) => {
     try {
-      return readJson(path) as { pid: number; at: number; hosts: HostState[] } | undefined;
+      return readJson(file) as T | undefined;
     } catch {
-      // A state that cannot be read is that of no running service; the next report replaces it.
+      // A file that cannot be read says nothing; the next write replaces it.
       return undefined;
     }
   };
+  const read = () => kept<{ pid: number; at: number; hosts: HostState[] }>(path);
   const write = (hosts: HostState[]) => {
     folder(data);
     writeJson(path, { pid: process.pid, at: clock.now(), hosts });
@@ -25,6 +27,7 @@ export function fileService(data: string, clock: Clock, say: (line: string) => v
       const now = read();
       if (now && now.pid !== process.pid && alive(now.pid) && clock.now() - now.at < STALE) return now.pid;
       write([]);
+      rmSync(words, { force: true });
     },
     report: async (hosts) => write(hosts),
     async read() {
@@ -33,7 +36,13 @@ export function fileService(data: string, clock: Clock, say: (line: string) => v
     },
     async end() {
       rmSync(path, { force: true });
+      rmSync(words, { force: true });
     },
+    async failed(said) {
+      folder(data);
+      writeJson(words, { at: clock.now(), words: said });
+    },
+    failure: async () => kept<{ at: number; words: string }>(words),
     log: say,
     fault: (error) => say(`mailroom: ${(error as Error)?.stack ?? error}`),
   };

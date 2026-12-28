@@ -40,7 +40,9 @@ if (args[0] === 'listen' && args.length === 1) {
   await makeHost(host).listen(streamLine(process.stdin, process.stdout));
   process.exit(0);
 } else if (args[0] === 'laptop' && args.length === 1) {
-  const running = await makeLaptop(laptop).serve();
+  const service = makeLaptop(laptop);
+  process.on('uncaughtException', (error) => void service.fault(error).finally(() => process.exit(1)));
+  const running = await service.serve();
   if ('refused' in running) {
     console.error(`mailroom: ${running.refused}`);
     process.exit(1);

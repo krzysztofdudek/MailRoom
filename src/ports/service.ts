@@ -5,7 +5,11 @@ export type Service = {
   claim(): Promise<number | undefined>;
   report(hosts: HostState[]): Promise<void>;
   read(): Promise<{ at: number; alive: boolean; hosts: HostState[] } | undefined>;
+  /** Takes away the state, and any last words: it was asked to stop. */
   end(): Promise<void>;
+  /** Keeps what a service that did not start, or ended by a fault, said last. A claim that succeeds forgets it. */
+  failed(words: string): Promise<void>;
+  failure(): Promise<{ at: number; words: string } | undefined>;
   log(line: string): void;
   /** A defect that would otherwise be lost. */
   fault(error: unknown): void;

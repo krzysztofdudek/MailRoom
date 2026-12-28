@@ -103,7 +103,7 @@ Ends with 0 when this side works. Otherwise it ends with 1, and the last line sa
 - `rsync` is on this computer. Without it: `rsync is missing here, and "mailroom give" needs it. Install it.`
 - What Desk remembers of finished requests can be read. When that file is damaged, Desk puts it aside under another name, says so in its log and begins an empty one: at worst one waiting request is done twice.
 - Desk reaches each host. When SSH works and Mail Room is not there, it says so, `Attic has no Mail Room at <path>. Install it there.`, and not that SSH is broken.
-- The service runs. When it ended by itself, `status` says its last words, such as settings that it could not read, and not only that it does not run *(not built yet)*.
+- The service runs. When it ended by itself, `status` says its last words, such as settings that it could not read, and not only that it does not run.
 
 ```
 $ mailroom status                                      on Attic

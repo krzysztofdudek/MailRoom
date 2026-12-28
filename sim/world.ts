@@ -42,7 +42,7 @@ ls Attic                         what the agent's folder there holds          in
 look                             Marta's box and browser, and who is signed in
 desk sleeps | wakes              desk takes 5000 | frees 5000            desk browser breaks | works | desk damages record
 cut Attic | allow Attic          the connection breaks, and may be made again
-restart Attic | restart service
+restart Attic | restart service | stop service | end service
 uninstall Attic | install Attic  Mail Room there                          rsync Attic goes | comes
 clock 10m                        time passes (s, m, h)
 hold <operation> | release <operation>
@@ -120,6 +120,7 @@ export function openWorld() {
   const seen = new Map<string, unknown>();
   let serviceStops = 0;
   let service: Program;
+  let stopService: (() => Promise<void>) | undefined;
   let openedAt = START;
 
   const fault = (error: unknown) => void kept.faults.push(String((error as Error)?.stack ?? error));
@@ -187,7 +188,13 @@ export function openWorld() {
 
   function startService() {
     service = start(desk);
-    void makeLaptop(laptopPorts(service)).serve().catch(fault);
+    stopService = undefined;
+    void makeLaptop(laptopPorts(service))
+      .serve()
+      .then((running) => {
+        if ('stop' in running) stopService = running.stop;
+      })
+      .catch(fault);
   }
 
   function kill(on: ReturnType<typeof machine>, program: Program) {
@@ -195,10 +202,15 @@ export function openWorld() {
     on.programs.delete(program);
   }
 
-  function restartService() {
+  /** As when it is killed: it has no time for a word. */
+  function endService() {
     serviceStops++;
     kill(desk, service);
     for (const gone of [...wire.open.values()]) gone({ problem: 'the service ended', absent: false });
+  }
+
+  function restartService() {
+    endService();
     startService();
   }
 
@@ -277,7 +289,15 @@ export function openWorld() {
       case 'program':
         host(one).ports.set(Number(two), { by: 'program' });
         break;
+      case 'end':
+        endService();
+        break;
       case 'stop':
+        if (one === 'service') {
+          await stopService?.();
+          endService();
+          break;
+        }
         host(one).ports.delete(Number(two));
         break;
       case 'file':

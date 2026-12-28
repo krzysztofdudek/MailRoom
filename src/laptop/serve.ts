@@ -1,6 +1,7 @@
 import { plainPath } from '../domain/names.ts';
 import { EXAMPLE, readSettings } from '../domain/settings.ts';
 import { BEAT_EVERY } from '../domain/talk.ts';
+import { lastWords } from '../domain/words.ts';
 import type { Hosts } from '../ports/hosts.ts';
 import type { SettingsFile } from '../ports/settings.ts';
 import { requests } from './requests.ts';
@@ -15,9 +16,15 @@ type Link = Peer & { connected: boolean; problem: string; absent?: string; wait:
 export async function serve(p: LaptopPorts): Promise<{ refused: string } | { names: string[]; stop(): Promise<void> }> {
   const file = await p.settings.read();
   const read = 'raw' in file ? readSettings(file.raw, p.home) : { refused: 'broken' in file ? file.broken : 'there is no such file' };
-  if ('refused' in read) return { refused: `cannot use ${p.settings.path}: ${read.refused}. Write it like this:\n${EXAMPLE}` };
+  if ('refused' in read) {
+    await p.service.failed(lastWords(`cannot use its settings: ${read.refused}`));
+    return { refused: `cannot use ${p.settings.path}: ${read.refused}. Write it like this:\n${EXAMPLE}` };
+  }
   const unusable = await p.hosts.unusable(read.hosts);
-  if (unusable) return { refused: unusable };
+  if (unusable) {
+    await p.service.failed(lastWords(unusable));
+    return { refused: unusable };
+  }
   const running = await p.service.claim();
   if (running !== undefined) return { refused: `"mailroom laptop" already runs here (process ${running}). Stop it first.` };
   await p.box.clean(read.box);

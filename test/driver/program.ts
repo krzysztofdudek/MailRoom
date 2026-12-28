@@ -48,6 +48,16 @@ export function installation() {
         spawn(mailroom, ['laptop'], { env: { ...process.env, MAILROOM_HOME: desk, MAILROOM_SSH: ssh, MAILROOM_OPENER: opener }, stdio: 'ignore' }),
       );
     },
+    /** A laptop of its own with a file where its box should be: how its service ended, and what status says then. */
+    async faulted() {
+      const own = join(all, 'faulted');
+      const taken = put(join(all, 'taken'), '');
+      put(join(own, 'config', 'laptop.json'), JSON.stringify({ box: taken, hosts: [{ name: 'Attic', ssh: 'attic' }] }));
+      const child = spawn(mailroom, ['laptop'], { env: { ...process.env, MAILROOM_HOME: own, MAILROOM_SSH: ssh }, stdio: 'ignore' });
+      running.push(child);
+      const code = await new Promise<number | null>((done) => child.once('exit', done));
+      return { code, status: run(own, ['status']).text };
+    },
     opened: () => text(join(all, 'opened')),
     sshCalls: () => text(join(all, 'ssh-calls')) ?? '',
     /** Starts `listen` and resolves when it has said its first line. */
