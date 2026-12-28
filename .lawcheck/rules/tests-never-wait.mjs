@@ -1,4 +1,5 @@
 // The runner holds the one deadline: it cuts whatever hangs. What nobody announces is looked for in test/driver/.
+import { REAL_PAUSES } from './lib/allowed.mjs';
 import { timeIn } from './lib/time.mjs';
 import { child, textIn, walk } from './lib/tree.mjs';
 
@@ -20,7 +21,8 @@ export async function check({ files: [file] }) {
     if (node.type !== 'call_expression') continue;
     const called = text(child(node, 'function'));
     const first = child(node, 'arguments')?.children.find((one) => one.named);
-    if (CALLS.test(called) || (FOR_A_NUMBER.test(called) && isNumber(first, text(first)))) out.set(node.line, called);
+    const mayPause = /(^|\.)pause$/.test(called) && REAL_PAUSES[file.path]?.trim();
+    if (CALLS.test(called) || (FOR_A_NUMBER.test(called) && !mayPause && isNumber(first, text(first)))) out.set(node.line, called);
     if (/exec|spawn/i.test(called) && /^['"`](\S*\/)?u?sleep['"`]$/.test(text(first))) out.set(node.line, `${called} of sleep`);
   }
   return [...out].map(([line, what]) => ({ line, message: `${what}: a test waits for time or reads the clock; wait for an event, move the world's clock, or hold the operation and release it` }));

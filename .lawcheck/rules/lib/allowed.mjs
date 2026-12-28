@@ -14,3 +14,6 @@ export const OWN_WORDS = {};
 
 /** Real addresses the product knows by name, as 'host': 'why a world or a test has to name it'. */
 export const KNOWN_PLACES = { '172.17.0.2': 'the first container of a default Docker network on any computer; the design shows it' };
+
+/** Where a test may wait for a real `pause`, as 'path': 'why'. */
+export const REAL_PAUSES = { 'test/contracts/clock.test.ts': 'the one place that proves that a pause of the real clock ends' };
