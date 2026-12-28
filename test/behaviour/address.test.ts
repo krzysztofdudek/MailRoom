@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { checkAddress, returnPort } from '../../src/domain/address.ts';
 import { plainName } from '../../src/domain/names.ts';
 import { readSettings } from '../../src/domain/settings.ts';
+import { openWorld } from '../../sim/world.ts';
 
 test('finds the port a sign-in returns to', () => {
   const inner = 'http://localhost:4567/callback';
@@ -54,4 +55,20 @@ test('settings name each host once, with one word for ssh', () => {
   const read = readSettings({ hosts: [{ name: 'Attic', ssh: 'user@Machine@orb' }] }, '/home/you');
   assert.ok('box' in read);
   assert.equal(read.box, '/home/you/Box');
+});
+
+test('a return address without a port is refused, with what to do, and no page opens', async () => {
+  const world = openWorld();
+  await world.ready();
+  for (const back of ['http://localhost/cb', 'https://127.0.0.1/cb', 'http://[::1]', 'HTTP://LocalHost/cb']) {
+    const link = `https://id.example/a?redirect_uri=${encodeURIComponent(back)}&state=1`;
+    assert.match(await world.do(`Attic$ mailroom open ${link}`), /without a port[^\n]*port (80|443) [\s\S]*from 1024/, back);
+  }
+  assert.deepEqual(world.screen.tabs, []);
+  assert.ok('ports' in checkAddress('https://id.example/a?redirect_uri=http://localhost.example.com/cb'));
+});
+
+test('capital letters in a return address make no difference', () => {
+  assert.equal(returnPort('https://id.example/a?redirect_uri=http://LOCALHOST:5000/cb'), 5000);
+  assert.equal(returnPort('https://id.example/a?REDIRECT_URI=HTTP%3A%2F%2FLocalhost%3A5001'), 5001);
 });
