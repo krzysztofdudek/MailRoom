@@ -7,7 +7,9 @@ import { installation, until } from '../driver/program.ts';
 const made = installation();
 after(() => made.end());
 
-test('the shipped program: a request waits for the laptop, goes when it starts, and a folder arrives', async () => {
+// The host's half runs here, and every Mac counts as the laptop.
+const skip = process.platform !== 'linux' && 'the whole run needs a host, and only Linux can be one';
+test('the shipped program: a request waits for the laptop, goes when it starts, and a folder arrives', { skip }, async () => {
   const asked = made.onHost('open', 'https://example.org/?code=secret');
   assert.equal(asked.code, 0, asked.text);
   assert.match(asked.text, /not connected.*waits[\s\S]*https:\/\/example\.org/);
