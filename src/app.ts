@@ -18,7 +18,7 @@ export const USAGE = `Mail Room: a bridge from this computer to the person's lap
   mailroom open <url>           open a web page, or finish a sign-in, in the browser on the laptop
   mailroom give <path> [name]   put a file or a folder into the box on the laptop
   mailroom show <port> [<to>]   one link to what runs on a port here, or at another address such as http://172.17.0.2:8080
-  mailroom show                 what is shown;  "mailroom show --off <port>" ends it
+  mailroom show                 what is shown;  "mailroom show --off <port>" ends it, "--off all" all
   mailroom take [name]          list what the person put into the box for agents, or take one of it into this folder
   mailroom status               who is connected, what waits and what is shown; 3: a host is only away
   mailroom laptop               (on the laptop) keep the connection to the hosts

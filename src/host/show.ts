@@ -27,6 +27,7 @@ export async function show(p: HostPorts, args: string[]): Promise<Said> {
   await sweep(p);
   if (!args.length) return list(p);
   const off = args[0] === '--off';
+  if (off && args[1] === 'all') return hideAll(p);
   const port = /^\d+$/.test(args[off ? 1 : 0] ?? '') ? Number(args[off ? 1 : 0]) : undefined;
   if (!isPort(port))
     return refuse(`${off ? 'Nothing done' : 'Not shown'}: a port is a number from 1024 to 65535. ${USE}`);
@@ -155,6 +156,13 @@ async function hide(p: HostPorts, port: number): Promise<Said> {
     await hear(p, id, ANSWER_PATIENCE);
   }
   return { code: 0, text: `Port ${port} is not shown any more.${left}` };
+}
+
+async function hideAll(p: HostPorts): Promise<Said> {
+  const said: Said[] = [];
+  for (const { port } of await p.mailbox.shown()) said.push(await hide(p, port));
+  if (!said.length) return { code: 0, text: 'Nothing is shown.' };
+  return { code: Math.max(...said.map((one) => one.code)), text: said.map((one) => one.text).join('\n') };
 }
 
 async function list(p: HostPorts): Promise<Said> {

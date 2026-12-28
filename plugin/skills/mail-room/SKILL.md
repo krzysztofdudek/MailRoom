@@ -14,7 +14,7 @@ mailroom open <url>             # a web page or a sign-in, in the browser on the
 mailroom give <path> [name]     # a file or a folder for the person; it says where it lies
 mailroom show <port> [<to>]     # one link to what runs on a port here, or at an address such as http://172.17.0.2:8080
 mailroom show                   # what is shown
-mailroom show --off <port>      # end it
+mailroom show --off <port>      # end it; --off all ends all
 mailroom take                   # what the person put into the box for agents
 mailroom take <name>            # take one of it into this folder
 mailroom status                 # whether it works, who is connected and what waits

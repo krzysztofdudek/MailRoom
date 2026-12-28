@@ -262,3 +262,35 @@ test('of two shows of one port at once, neither takes the share of the other for
   await world.play(['release network.share', 'release network.shared']);
   for (const run of world.runs) assert.match(run.text!, /^https:\/\/attic\.example\.ts\.net:8080\/\nIt answers\. The link works on each device/);
 });
+
+test('--off all ends all that Mail Room shows, one line for each port, and leaves what is not its own', async () => {
+  const world = await started(
+    'program Attic 8080',
+    'program Attic 9090',
+    'program Attic 7000',
+    'program Cellar 6000',
+    'tailscale Attic serves 7000 http://localhost:7000',
+    'Attic$ mailroom show 8080',
+    'tailscale Attic on',
+    'Attic$ mailroom show 9090',
+    'Cellar$ mailroom show 6000',
+  );
+  assert.equal(await world.do('Attic$ mailroom show --off all'), 'Port 8080 is not shown any more.\nPort 9090 is not shown any more.');
+  assert.equal(world.runs.at(-1)!.code, 0);
+  assert.match(await world.do('Attic$ mailroom show'), /^Nothing is shown/);
+  assert.equal(await world.do('tailscale Attic shows'), '7000 -> http://localhost:7000');
+  assert.match(await world.do('look'), /forwarded: 6000 from cellar/);
+});
+
+test('--off all says so when nothing is shown', async () => {
+  const world = await started();
+  assert.equal(await world.do('Attic$ mailroom show --off all'), 'Nothing is shown.');
+  assert.equal(world.runs.at(-1)!.code, 0);
+});
+
+test('--off all goes on past a port that cannot be ended, and ends with 1', async () => {
+  const world = await started('program Attic 8080', 'program Attic 9090', 'tailscale Attic on', 'Attic$ mailroom show 8080', 'tailscale Attic off', 'Attic$ mailroom show 9090', 'tailscale Attic refuses');
+  const out = await world.do('Attic$ mailroom show --off all');
+  assert.match(out, /^Still shown: .*--https=8080 off.*\nPort 9090 is not shown any more\.$/);
+  assert.equal(world.runs.at(-1)!.code, 1);
+});
