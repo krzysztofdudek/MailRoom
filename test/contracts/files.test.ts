@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { realpathSync } from 'node:fs';
+import { readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { makePace } from '../../sim/pace.ts';
@@ -133,4 +133,27 @@ ofTaking('real', () => {
     cwd: process.cwd(),
     read: (path) => text(path),
   };
+});
+
+test('real files: a copy from another disk that fails leaves nothing in the agent\'s folder', async () => {
+  const all = realpathSync(temporary());
+  const files = diskFiles(join(all, 'root'), {
+    rename() {
+      throw Object.assign(new Error('another disk'), { code: 'EXDEV' });
+    },
+    copy(_from, to) {
+      put(join(to, 'half'), 'x');
+      throw new Error('the disk is full');
+    },
+  });
+  const name = `mr-taken-${process.pid}-full`;
+  await files.landing('a-00000001');
+  put(join(all, 'root', 'data', 'take', 'a-00000001', 'got', name, 'in'), 'x');
+  try {
+    const said = await files.land('a-00000001', name);
+    assert.match(typeof said === 'object' && 'problem' in said ? said.problem : '', /the disk is full/);
+    assert.deepEqual(readdirSync(process.cwd()).filter((one) => one.startsWith('.mailroom-taking-')), []);
+  } finally {
+    discard(join(process.cwd(), '.mailroom-taking-a-00000001'));
+  }
 });
