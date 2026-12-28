@@ -98,11 +98,12 @@ Ended in the last day:
 
 ## mailroom status
 
-Ends with 0 when this side works. Otherwise it ends with 1, and the last line says what does not work and what mends it. A laptop that is away is normal. "Works" means all that the commands need:
+Ends with 0 when this side works. Otherwise it ends with 1, and the last line says what does not work and what mends it. On Desk it ends with 3 when the only thing wrong is that a host cannot be reached now: Mail Room tries again by itself, and the last line says so *(not built yet: today it is 1)*. A laptop that is away is normal. "Works" means all that the commands need:
 
 - `rsync` is on this computer. Without it: `rsync is missing here, and "mailroom give" needs it. Install it.`
 - What Desk remembers of finished requests can be read. When that file is damaged, Desk puts it aside under another name, says so in its log and begins an empty one: at worst one waiting request is done twice.
 - Desk reaches each host. When SSH works and Mail Room is not there, it says so, `Attic has no Mail Room at <path>. Install it there.`, and not that SSH is broken.
+- The service runs. When it ended by itself, `status` says its last words, such as settings that it could not read, and not only that it does not run *(not built yet)*.
 
 ```
 $ mailroom status                                      on Attic
@@ -141,6 +142,7 @@ It answers. The link works on the person's laptop, until "mailroom show --off 80
 - A share of the same port to the same address that Mail Room did not make stays somebody else's: `show` gives its link and says so, it is not on the list, and `--off` leaves it as it is.
 - The name in the second link is the host's name in the settings of Desk, in small letters, with `-` for all but letters and digits: `My Box` is `my-box.localhost`.
 - A port is a number from 1024 to 65535.
+- `mailroom show --off all` ends all that Mail Room shows, one line for each port, and says so when nothing is shown. When one of them cannot be ended, it goes on with the others and ends with 1 *(not built yet)*.
 - `--off` takes a port off the list also when Tailscale cannot be asked. With no `tailscale` program left, its share is gone with it, and it says so. With one that does not answer, it says that the share may still exist, and gives the command that ends it.
 - A port that is shared for something else already, or taken on Desk, is refused with the advice to pick another one. Desk keeps trying a shown port that was taken since, and forwards it once it is free.
 - The other address is `http`, a name or a number, and a port, with nothing after it. Desk checks it again. `https` is for Tailscale alone.
@@ -181,6 +183,7 @@ From a clone, on the computer it is for. A tool that sets up computers does the 
 - The service starts again when it ends. A browser that it started stays when the service ends. On Linux it starts with the desktop, because `xdg-open` needs it.
 - The service has not the environment of a terminal. When SSH works only there, such as through an agent for keys, `mailroom status` shows the words of SSH.
 - For tools that ask `BROWSER` and not `xdg-open`, `up host` prints the line to put into the shell's profile: `export BROWSER=mailroom-open`. It changes no profile.
+- Node is looked for on the PATH and in the usual places, `~/.oma/bin` among them *(not built yet: that one)*, because the connection from Desk may come with a short PATH.
 - `mailroom status` is the check.
 
 ## What an agent hears
