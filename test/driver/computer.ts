@@ -7,13 +7,14 @@ const root = join(import.meta.dirname, '..', '..');
 const TOOLS = ['sh', 'uname', 'sed', 'grep', 'cat', 'cp', 'mv', 'rm', 'mkdir', 'chmod', 'dirname', 'readlink', 'id', 'mktemp', 'sleep', 'rsync'];
 
 /** A made-up computer: a home of its own, only the tools the scripts need, and stand-ins for what starts services. */
+let found: string[][] | undefined;
+const where = () =>
+  (found ??= TOOLS.map((tool) => [tool, spawnSync('/bin/sh', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).stdout.trim()]));
+
 export function computer(system = 'Linux') {
   const home = temporary();
   const tools = temporary();
-  for (const tool of TOOLS) {
-    const found = spawnSync('/bin/sh', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).stdout.trim();
-    if (found) link(found, join(tools, tool));
-  }
+  for (const [tool, path] of where()) if (path) link(path, join(tools, tool));
   link(process.execPath, join(tools, 'node'));
   const called = join(home, 'called');
   const standIn = (name: string, body: string) => put(join(home, 'stand-ins', name), `#!/bin/sh\n${body}\n`, 0o755);

@@ -13,13 +13,14 @@ import { serve } from './laptop/serve.ts';
 import type { LaptopPorts } from './laptop/serve.ts';
 import { laptopStatus } from './laptop/status.ts';
 
+import type { Problem } from './laptop/status.ts';
 export const USAGE = `Mail Room: a bridge from this computer to the person's laptop.
   mailroom open <url>           open a web page, or finish a sign-in, in the browser on the laptop
   mailroom give <path> [name]   put a file or a folder into the box on the laptop
   mailroom show <port> [<to>]   one link to what runs on a port here, or at another address such as http://172.17.0.2:8080
   mailroom show                 what is shown;  "mailroom show --off <port>" ends it
   mailroom take [name]          list what the person put into the box for agents, or take one of it into this folder
-  mailroom status               who is connected, what waits and what is shown
+  mailroom status               who is connected, what waits and what is shown; 3: a host is only away
   mailroom laptop               (on the laptop) keep the connection to the hosts
   mailroom listen               (on a host) started by the laptop over SSH`;
 
@@ -36,14 +37,15 @@ export const makeLaptop = (ports: LaptopPorts) => ({ serve: () => serve(ports) }
 async function status(host: HostPorts, laptop: LaptopPorts): Promise<Said> {
   const said: string[] = [];
   const laptopSide = isLaptop(host.system, await host.settings.read());
-  const problems: string[] = [];
+  const problems: Problem[] = [];
   if (laptopSide) problems.push(...(await laptopStatus(laptop, said)));
   if (!laptopSide || (await host.mailbox.claimed())) {
     const problem = await hostStatus(host, said);
-    if (problem) problems.push(problem);
+    if (problem) problems.push({ text: problem });
   }
-  if (!(await host.programs.has('rsync'))) problems.push('rsync is missing here, and "mailroom give" needs it. Install it.');
-  return { code: problems.length ? 1 : 0, text: [...said, ...problems].join('\n') };
+  if (!(await host.programs.has('rsync'))) problems.push({ text: 'rsync is missing here, and "mailroom give" needs it. Install it.' });
+  const code = !problems.length ? 0 : problems.every((problem) => problem.away) ? 3 : 1;
+  return { code, text: [...said, ...problems.map((problem) => problem.text)].join('\n') };
 }
 
 async function hook(host: HostPorts, program: string, event: string): Promise<Said> {

@@ -54,3 +54,27 @@ test('a damaged record on Desk is put aside, said once in the log, and every req
   assert.equal(world.requests(), 0);
   assert.equal(world.log.filter((line) => line.includes('done.json.damaged')).length, 1);
 });
+
+test('status on Desk ends with 3 when the only thing wrong is a host that cannot be reached now', async () => {
+  const world = openWorld();
+  const code = async () => {
+    await world.do('Desk$ mailroom status');
+    return world.runs.at(-1)!.code;
+  };
+  await world.ready();
+  assert.equal(await code(), 0);
+  await world.do('cut Attic');
+  assert.equal(await code(), 3);
+  assert.match(world.runs.at(-1)!.text!, /\nCannot reach Attic[^\n]*keeps trying by itself\.$/);
+  await world.do('uninstall Cellar');
+  await world.do('clock 30s');
+  assert.equal(await code(), 1);
+  await world.do('install Cellar');
+  await world.do('clock 30s');
+  assert.equal(await code(), 3);
+  await world.do('rsync Desk goes');
+  assert.equal(await code(), 1);
+  await world.do('rsync Desk comes');
+  world.settings.text = '{';
+  assert.equal(await code(), 1);
+});

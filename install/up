@@ -162,4 +162,7 @@ while [ "$tries" -lt "${MAILROOM_WAIT:-20}" ]; do
   tries=$((tries + 1))
   sleep 1
 done
-exec "$bin/mailroom" status
+code=0
+"$bin/mailroom" status || code=$?
+# 3: a host is away, and the service keeps trying, so the installing is done.
+[ "$code" = 3 ] || exit "$code"

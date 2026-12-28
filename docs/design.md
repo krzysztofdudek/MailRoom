@@ -98,7 +98,7 @@ Ended in the last day:
 
 ## mailroom status
 
-Ends with 0 when this side works. Otherwise it ends with 1, and the last line says what does not work and what mends it. On Desk it ends with 3 when the only thing wrong is that a host cannot be reached now: Mail Room tries again by itself, and the last line says so *(not built yet: today it is 1)*. A laptop that is away is normal. "Works" means all that the commands need:
+Ends with 0 when this side works. Otherwise it ends with 1, and the last line says what does not work and what mends it. On Desk it ends with 3 when the only thing wrong is that a host cannot be reached now: Mail Room tries again by itself, and the last line says so. A laptop that is away is normal. "Works" means all that the commands need:
 
 - `rsync` is on this computer. Without it: `rsync is missing here, and "mailroom give" needs it. Install it.`
 - What Desk remembers of finished requests can be read. When that file is damaged, Desk puts it aside under another name, says so in its log and begins an empty one: at worst one waiting request is done twice.

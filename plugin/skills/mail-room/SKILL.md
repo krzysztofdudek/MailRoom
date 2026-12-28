@@ -27,7 +27,7 @@ mailroom status                 # whether it works, who is connected and what wa
 
 ## Exit codes
 
-0 means done, or that the request waits. 1 means refused, and the answer says why. For `mailroom status`, 1 means this side does not work, and its last line says what mends it.
+0 means done, or that the request waits. 1 means refused, and the answer says why. For `mailroom status`, 1 means this side does not work, and its last line says what mends it; 3 means a host is only away.
 
 ## A request that waits
 

@@ -62,8 +62,13 @@ test('a laptop gets a service only with settings, on Linux and on a Mac, and wha
   assert.equal(text(join(linux.home, UNIT)), undefined);
 
   const mac = computer('Darwin');
-  put(join(mac.home, '.oma', 'mail-room', 'config', 'laptop.json'), '{}');
-  mac.run('install/up', ['laptop']);
+  put(join(mac.home, '.oma', 'mail-room', 'config', 'laptop.json'), '{"hosts": [{"name": "Attic", "ssh": "attic"}]}');
+  const hosts = [{ name: 'Attic', connected: false, problem: 'Connection refused', ports: [], busy: 0 }];
+  // A service as it would report itself: this process stands for it, far enough ahead never to look stale.
+  put(join(mac.home, '.oma', 'mail-room', 'data', 'laptop-status.json'), JSON.stringify({ pid: process.pid, at: 4102444800000, hosts }));
+  const away = mac.run('install/up', ['laptop']);
+  assert.equal(away.code, 0, away.err + away.out);
+  assert.match(away.err, /Cannot reach Attic \(Connection refused\)/);
   const plist = join(mac.home, 'Library', 'LaunchAgents', 'dev.oma.mail-room.plist');
   assert.match(text(plist)!, /<string>\/[^<]*node[^<]*<\/string><string>\/[^<]*main\.ts<\/string><string>laptop<\/string>/);
   assert.match(mac.called(), /launchctl bootstrap gui\/\d+ /);
