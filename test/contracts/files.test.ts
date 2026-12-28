@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { makePace } from '../../sim/pace.ts';
@@ -49,7 +50,8 @@ contract('simulated', () => {
   };
 });
 contract('real', () => {
-  const all = temporary();
+  // A Mac's temporary folder lies behind a link, and `find` follows links.
+  const all = realpathSync(temporary());
   return {
     files: diskFiles(join(all, 'root')),
     folder: join(all, 'work'),
