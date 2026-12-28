@@ -23,7 +23,7 @@ const FILES = { memory: 'test/behaviour/**/*.test.ts', contracts: 'test/contract
 /** How many programs the tests of a file may start, with those that these start in turn; one that is not here starts none. The one budget: their number is the same on every machine, and a busy one stretches the clock and the processor time alike. */
 const PROGRAMS_MOST = { 'test/contracts/browser.test.ts': 2, 'test/contracts/hosts.test.ts': 9, 'test/smoke/program.test.ts': 20 };
 /** Tests that may be skipped, as 'the name of the test': 'why, and who allowed it'. */
-const noSshd = 'where sshd is not installed, the real side of hosts cannot run; allowed by the order that laid out the architecture';
+const noSshd = 'where sshd is not installed there is no server to run the real side of hosts against, and no computer has to install one only for the tests';
 const MAY_SKIP = {
   'real hosts: lines both ways, a forward, a fetch, and the end of the connection': noSshd,
   'real hosts: says when SSH works and Mail Room is not there': noSshd,
