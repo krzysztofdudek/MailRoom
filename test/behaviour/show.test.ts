@@ -230,3 +230,9 @@ test('a share made by hand after Mail Room was stopped before it made its own st
   assert.match(await world.do('Attic$ mailroom show --off 8080'), /not Mail Room's.*stays as it is/);
   assert.match(await world.do('tailscale Attic shows'), /8080 -> /);
 });
+
+test('the world names a waiting request that has no name by what it is and its port', async () => {
+  const world = await started('program Attic 8080', 'hold mailbox.answer', 'Attic$ mailroom show 8080');
+  await world.reached('mailbox.answer');
+  assert.deepEqual(world.waiting(), ['show port 8080']);
+});

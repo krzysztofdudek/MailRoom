@@ -4,7 +4,7 @@
  * the list of those lines.
  */
 import { command, makeHost, makeLaptop } from '../src/app.ts';
-import { OPEN_LASTS } from '../src/domain/talk.ts';
+import { OPEN_LASTS, what } from '../src/domain/talk.ts';
 import { makePace, settled } from './pace.ts';
 import { simulatedBox } from './ports/box.ts';
 import { simulatedBrowser } from './ports/browser.ts';
@@ -450,7 +450,10 @@ export function openWorld() {
     onDesk: (folder: string) => under(desk.disk, folder).filter((path) => path !== folder).map((path) => path.slice(folder.length + 1)),
     read: (path: string) => desk.disk.get(path),
     readOn: (name: 'Attic', path: string) => hosts[0].disk.get(follow(hosts[0].disk, `${HOME}/${path}`) ?? ''),
-    waiting: () => hosts.flatMap((h) => [...h.mail.requests.values()].map((r) => (r === 'damaged' ? r : r.kind === 'open' ? r.url : r.name))),
+    waiting: () =>
+      hosts.flatMap((h) =>
+        [...h.mail.requests.values()].map((r) => (r === 'damaged' ? r : r.kind === 'open' ? r.url : 'name' in r && r.name !== undefined ? r.name : what(r))),
+      ),
     requests: () => hosts.map((h) => h.mail.requests.size).reduce((a, b) => a + b, 0),
   };
 }
