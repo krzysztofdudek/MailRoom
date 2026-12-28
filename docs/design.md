@@ -22,7 +22,7 @@ Here the laptop is Desk, the Linux is Attic, and the person is Marta. How it is 
 - **Desk always connects.** Attic holds no key to Desk, and nothing of Desk listens in the network. Desk knows from the connection which host asks. What a message says about it never counts.
 - **A host is an SSH destination** that works without a password. Mail Room adds no login of its own.
 - **A host sees its own folder of the box,** and no other.
-- **Each answer is for an agent that never heard of Mail Room:** what happened, and what to do now. Done or waiting ends with 0, and a refusal with 1.
+- **Each answer is for an agent that never heard of Mail Room:** what happened, and what to do now. Done or waiting ends with 0, and a refusal with 1. `mailroom-open` differs, below.
 - **Nothing is done twice.** Desk remembers each request that it finished, for 30 days, also over a restart. One cut in the middle is asked again. A sign-in counts as opened only while its forward stands: when the connection breaks in between, Desk forwards again on the next one, and does not open the page twice for it.
 - **Marta's things are never written over.**
 
@@ -38,7 +38,7 @@ Only Desk has them, in `~/.oma/mail-room/config/laptop.json`:
 
 ## mailroom open
 
-`mailroom-open <url>` is the same command in one word, for `BROWSER` and `xdg-open`.
+`mailroom-open <url>` is the same command in one word, for `BROWSER` and `xdg-open`. It says and does the same, with one difference: it ends with 0 only when the page is open. A request that waits ends with 4, the number of `xdg-open` for "it failed", because the program that called it reads the number alone: it then shows the address to whoever sits there, instead of saying that a browser is open *(not built yet: it ends with 0)*.
 
 ```
 $ mailroom open 'https://id.example/authorize?redirect_uri=http://localhost:5000/back'
@@ -178,7 +178,7 @@ From a clone, on the computer it is for. A tool that sets up computers does the 
 | Desk | `install/up laptop` | the same without `xdg-open`, and a service of the user: launchd on a Mac, a systemd user unit on Linux. Without settings it writes none and sets up no service: it says what to write and ends with 1 |
 | both | `install/off` | takes off what `up` made. Settings, the box and what waits stay |
 
-- Run again, it brings the newer version. What somebody else put in one of these places is never written over: it says so and changes nothing. It asks nothing and needs no administrator.
+- Run again, it brings the newer version. What somebody else put in one of these places is never written over: it says so and changes nothing. A symbolic link is always somebody else's, also one that leads to a command of Mail Room, because `up` makes none *(not built yet)*. An `xdg-open` like that stays and is no reason to stop. It asks nothing and needs no administrator.
 - It ends with what `mailroom status` says. On a host that is 0 also before Desk has ever come.
 - The service starts again when it ends. A browser that it started stays when the service ends. On Linux it starts with the desktop, because `xdg-open` needs it.
 - The service has not the environment of a terminal. When SSH works only there, such as through an agent for keys, `mailroom status` shows the words of SSH.
