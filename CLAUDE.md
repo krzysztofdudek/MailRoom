@@ -1,6 +1,6 @@
 # Mail Room
 
-Tests: `node test/run.mjs` (Node 24, no packages); `node test/run.mjs --all` for a batch.
+Tests: `node test/run.mjs` (Node 24, no packages); `node test/run.mjs --all` for a batch. Types: `npm run types`, after `npm install`; the program itself needs no package.
 
 This repository is public. No real name of a computer, a client or a person, no address, key or path stands in a file, a test or a commit message. Examples are Desk and Attic. Everything in it is in English.
 

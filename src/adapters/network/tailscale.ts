@@ -4,15 +4,20 @@ import type { Network, Share } from '../../ports/network.ts';
 /** Without HTTPS certificates in the private network, `tailscale serve` waits for somebody to turn them on. */
 const PATIENCE = 20_000;
 
+/** No such program here, which is not the same as one that fails. */
+const ABSENT = Symbol('absent');
+
 const run = (command: string, args: string[]) =>
-  new Promise<string | undefined>((done) =>
-    execFile(command, args, { timeout: PATIENCE, maxBuffer: 1 << 22 }, (error, stdout) => done(error ? undefined : stdout)),
+  new Promise<string | undefined | typeof ABSENT>((done) =>
+    execFile(command, args, { timeout: PATIENCE, maxBuffer: 1 << 22 }, (error, stdout) =>
+      done(error ? (error.code === 'ENOENT' ? ABSENT : undefined) : stdout),
+    ),
   );
 
 export function tailscaleNetwork(tailscale = 'tailscale', sudo = 'sudo'): Network {
   const json = async (args: string[]): Promise<any> => {
     const out = await run(tailscale, args);
-    if (out === undefined) return;
+    if (out === undefined || out === ABSENT) return out;
     try {
       return JSON.parse(out || '{}');
     } catch {
@@ -22,7 +27,7 @@ export function tailscaleNetwork(tailscale = 'tailscale', sudo = 'sudo'): Networ
   };
   // As this user, then with sudo when that asks for no password.
   const change = async (args: string[]) =>
-    (await run(tailscale, args)) !== undefined || (await run(sudo, ['-n', tailscale, ...args])) !== undefined;
+    typeof (await run(tailscale, args)) === 'string' || typeof (await run(sudo, ['-n', tailscale, ...args])) === 'string';
 
   return {
     async name() {
@@ -32,6 +37,7 @@ export function tailscaleNetwork(tailscale = 'tailscale', sudo = 'sudo'): Networ
     },
     async shared(port): Promise<Share> {
       const status = await json(['serve', 'status', '--json']);
+      if (status === ABSENT) return 'absent';
       if (!status) return 'unreadable';
       // What runs in the foreground of somebody's terminal takes a port too.
       const configs: any[] = [status, ...Object.values(status.Foreground ?? {})];

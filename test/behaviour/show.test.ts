@@ -230,3 +230,35 @@ test('a share made by hand after Mail Room was stopped before it made its own st
   assert.match(await world.do('Attic$ mailroom show --off 8080'), /not Mail Room's.*stays as it is/);
   assert.match(await world.do('tailscale Attic shows'), /8080 -> /);
 });
+
+test('the world names a waiting request that has no name by what it is and its port', async () => {
+  const world = await started('program Attic 8080', 'hold mailbox.answer', 'Attic$ mailroom show 8080');
+  await world.reached('mailbox.answer');
+  assert.deepEqual(world.waiting(), ['show port 8080']);
+});
+
+for (const [state, then, said] of [
+  ['off', 'there is no Tailscale on this computer any more', /^Port 8080 is not shown any more\. There is no Tailscale on this computer any more, so its share is gone with it\.$/],
+  ['down', 'Tailscale cannot be asked', /^Port 8080 is not shown any more\. Tailscale here cannot be asked, so its share of the port may still exist: end it with "sudo tailscale serve --https=8080 off"\.$/],
+] as const)
+  test(`what was shared is taken off the list when ${then}`, async () => {
+    const world = await started('program Attic 8080', 'tailscale Attic on', 'Attic$ mailroom show 8080', `tailscale Attic ${state}`);
+    assert.match(await world.do('Attic$ mailroom show --off 8080'), said);
+    assert.equal(world.runs.at(-1)!.code, 0);
+    assert.match(await world.do('Attic$ mailroom show'), /^Nothing is shown/);
+  });
+
+test('a port whose Tailscale is gone is shown on the laptop instead', async () => {
+  const world = await started('program Attic 8080', 'tailscale Attic on', 'Attic$ mailroom show 8080', 'tailscale Attic off');
+  assert.match(await world.do('Attic$ mailroom show 8080'), /^http:\/\/attic\.localhost:8080\/\nThere is no Tailscale here any more\. It answers\./);
+  assert.match(await world.do(`marta opens ${LINK}`), /^The page of Attic/);
+});
+
+test('of two shows of one port at once, neither takes the share of the other for somebody else\'s', async () => {
+  const world = await started('program Attic 8080', 'tailscale Attic on', 'hold network.share', 'Attic$ mailroom show 8080');
+  await world.reached('network.share');
+  await world.play(['hold network.shared', 'Attic$ mailroom show 8080']);
+  await world.reached('network.shared');
+  await world.play(['release network.share', 'release network.shared']);
+  for (const run of world.runs) assert.match(run.text!, /^https:\/\/attic\.example\.ts\.net:8080\/\nIt answers\. The link works on each device/);
+});

@@ -20,15 +20,18 @@ function remove(path: string) {
   rmSync(path, { recursive: true, force: true, maxRetries: 5 });
 }
 
+/** How what arrived is brought over: handed in, because only two disks and a failing one show what happens then. */
+type Move = { rename(from: string, to: string): void; copy(from: string, to: string): void };
+
 /** Puts `item` under the name `target`, which must be free. It is brought beside it first, so no half of it has the name. */
-function place(item: string, target: string, beside: string) {
+function place(item: string, target: string, beside: string, { rename, copy }: Move) {
   try {
-    renameSync(item, beside);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e;
-    cpSync(item, beside, { recursive: true });
-  }
-  try {
+    try {
+      rename(item, beside);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e;
+      copy(item, beside);
+    }
     if (there(beside)!.isDirectory()) {
       // Claims the name; a rename replaces only an empty folder, and this one is ours.
       mkdirSync(target);
@@ -49,7 +52,7 @@ function place(item: string, target: string, beside: string) {
   remove(item);
 }
 
-export function diskFiles(root: string): Files {
+export function diskFiles(root: string, move: Move = { rename: renameSync, copy: (from, to) => cpSync(from, to, { recursive: true }) }): Files {
   const gives = join(root, 'data', 'give');
   const takes = join(root, 'data', 'take');
   const waited = (id: string) => alive(Number(readText(join(takes, id, 'owner'))));
@@ -91,7 +94,7 @@ export function diskFiles(root: string): Files {
       const target = resolve(name);
       if (there(target)) return 'there';
       try {
-        place(item, target, resolve(`.mailroom-taking-${id}`));
+        place(item, target, resolve(`.mailroom-taking-${id}`), move);
         return { path: target };
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === 'EEXIST' || there(target)) return 'there';

@@ -1,6 +1,6 @@
 # Mail Room: architecture
 
-What it does stands in [design.md](design.md). Node 24, TypeScript that runs as it is, no packages, no build.
+What it does stands in [design.md](design.md). Node 24, TypeScript that runs as it is, no packages, no build. The types of `src`, `sim` and `test` are checked beside the law with `npm run types`; `typescript` and `@types/node` are there for that alone.
 
 ```
 Desk                                          Attic

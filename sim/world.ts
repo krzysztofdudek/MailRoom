@@ -4,7 +4,7 @@
  * the list of those lines.
  */
 import { command, makeHost, makeLaptop } from '../src/app.ts';
-import { OPEN_LASTS } from '../src/domain/talk.ts';
+import { OPEN_LASTS, what } from '../src/domain/talk.ts';
 import { makePace, settled } from './pace.ts';
 import { simulatedBox } from './ports/box.ts';
 import { simulatedBrowser } from './ports/browser.ts';
@@ -34,7 +34,7 @@ file Attic report.pdf            a file appears in the agent's folder    remove 
 link Attic short report.pdf      a symbolic link there
 marta signs-in                   Marta signs in on the newest page of her browser
 container Attic 172.17.0.2:8080  a page answers at another address that Attic can reach
-tailscale Attic on|refuses|off   Attic has Tailscale, may not use it, or has none
+tailscale Attic on|refuses|down|off   Attic has Tailscale, may not use it, cannot ask it, or has none
 tailscale Attic serves 8080 <to> somebody else shares a port there        tailscale Attic shows
 marta opens <link>               Marta opens a link in her browser
 marta puts Attic a.txt [bytes]   Marta puts a file into the folder for agents of Attic      marta links Attic <name> <path>
@@ -46,7 +46,7 @@ restart Attic | restart service
 uninstall Attic | install Attic  Mail Room there                          rsync Attic goes | comes
 clock 10m                        time passes (s, m, h)
 hold <operation> | release <operation>
-  operations: mailbox.post files.offer mailbox.answer hosts.forward browser.open box.stage hosts.fetch box.place finished.read finished.write mailbox.show pages.answers network.share hosts.deliver files.land`;
+  operations: mailbox.post files.offer mailbox.answer hosts.forward browser.open box.stage hosts.fetch box.place finished.read finished.write mailbox.show pages.answers network.shared network.share hosts.deliver files.land`;
 
 const HOME = '/home/dev';
 const ROOT = `${HOME}/.oma/mail-room`;
@@ -306,7 +306,7 @@ export function openWorld() {
         const tailscale = host(one).tailscale;
         if (two === 'shows') return [...tailscale.serves].map(([port, to]) => `${port} -> ${to}`).join(', ') || 'nothing';
         if (two === 'serves') tailscale.serves.set(Number(three), words[4]);
-        else if (two === 'on' || two === 'refuses' || two === 'off') tailscale.state = two;
+        else if (two === 'on' || two === 'refuses' || two === 'down' || two === 'off') tailscale.state = two;
         else throw new Error(`Tailscale cannot "${two}"`);
         break;
       }
@@ -450,7 +450,10 @@ export function openWorld() {
     onDesk: (folder: string) => under(desk.disk, folder).filter((path) => path !== folder).map((path) => path.slice(folder.length + 1)),
     read: (path: string) => desk.disk.get(path),
     readOn: (name: 'Attic', path: string) => hosts[0].disk.get(follow(hosts[0].disk, `${HOME}/${path}`) ?? ''),
-    waiting: () => hosts.flatMap((h) => [...h.mail.requests.values()].map((r) => (r === 'damaged' ? r : r.kind === 'open' ? r.url : r.name))),
+    waiting: () =>
+      hosts.flatMap((h) =>
+        [...h.mail.requests.values()].map((r) => (r === 'damaged' ? r : r.kind === 'open' ? r.url : 'name' in r && r.name !== undefined ? r.name : what(r))),
+      ),
     requests: () => hosts.map((h) => h.mail.requests.size).reduce((a, b) => a + b, 0),
   };
 }
