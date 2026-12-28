@@ -163,13 +163,30 @@ Taken: /home/dev/work/Contract.pdf. The person's copy stays where it was.
 
 ## Setting it up *(not built yet)*
 
-Another tool does it. Mail Room gives it what it needs:
+From a clone, on the computer it is for. A tool that sets up computers does the same by itself.
 
-- The program lies in `~/.oma/mail-room/program` on Desk and on each host, all on Node 24. A host needs nothing else: no settings, no service.
-- Desk runs `mailroom laptop` as a service of the user, launchd on a Mac and a systemd user unit on Linux, started again when it ends. A browser that it started stays when the service ends. On Linux it starts with the desktop, because `xdg-open` needs it.
+| Where | Command | Does |
+|---|---|---|
+| Attic | `install/up host` | puts the program into `~/.oma/mail-room/program` and the commands `mailroom` and `mailroom-open` into `~/.local/bin`, or into the folder that follows. Where no `xdg-open` is found, it makes one that is `mailroom-open` |
+| Desk | `install/up laptop` | the same without `xdg-open`, and a service of the user: launchd on a Mac, a systemd user unit on Linux. Without settings it writes none: it says what to write and ends with 1 |
+| both | `install/off` | takes off what `up` made. Settings, the box and what waits stay |
+
+- Run again, it brings the newer version. What somebody else put in one of these places is never written over: it says so and changes nothing. It asks nothing and needs no administrator.
+- It ends with what `mailroom status` says. On a host that is 0 also before Desk has ever come.
+- The service starts again when it ends. A browser that it started stays when the service ends. On Linux it starts with the desktop, because `xdg-open` needs it.
 - The service has not the environment of a terminal. When SSH works only there, such as through an agent for keys, `mailroom status` shows the words of SSH.
-- `BROWSER=mailroom-open`, and a link `xdg-open` to it, on a host without a desktop.
+- For tools that ask `BROWSER` and not `xdg-open`, `up host` prints the line to put into the shell's profile: `export BROWSER=mailroom-open`. It changes no profile.
 - `mailroom status` is the check.
+
+## What an agent hears *(not built yet)*
+
+A plugin for Claude Code, Codex, Copilot, Cursor and Antigravity. When a conversation or a helper starts on Attic, it says once:
+
+> The person sits at another computer, their laptop, and Mail Room reaches it. A page or a sign-in: `mailroom open <url>`; links that tools open go there by themselves. What runs here on a port: `mailroom show <port>`, and give the person the link it prints, never a localhost one. A file or folder for them: `mailroom give <path>`, and tell them where it lies. One from them: `mailroom take`. More: the skill mail-room.
+
+- On Desk, and where Mail Room is not there, it says nothing.
+- `mailroom` itself has these words, so that they fit its version: the hook only asks `mailroom hook <program> <event>` and lets go after two seconds.
+- The skill `mail-room` tells when to use which command, what the exit codes mean, that a request which waits is not repeated, and how to report a fault of Mail Room.
 
 ## Left out
 

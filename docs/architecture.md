@@ -116,7 +116,7 @@ What the law cannot see:
 
 - what a program does that is reached in an unusual way, such as a computed property of a global, or a timer behind another name. The rules catch the usual spellings;
 - a shell in an argument of `ssh` or `rsync`, and whether what Attic sends is checked on Desk;
-- `bin/`, which has no type;
+- `bin/`, `install/` and `plugin/`, which have no type. They are plain shell and text, hold nothing that Mail Room decides, and are tested from outside in `test/smoke/`;
 - that a simulated side has each method of its port, and that a contract tests all the port promises;
 - that nothing opens twice, nothing of Marta's is written over and a host sees only its own: the world holds these;
 - whether an invented name is the name of a real person or computer, and addresses written without a scheme or in another ending;
