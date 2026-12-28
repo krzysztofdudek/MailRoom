@@ -1,48 +1,113 @@
 # Mail Room: design
 
-One bridge over SSH between the laptop where a person sits and every Linux their agents work on. A server and a virtual machine on the laptop are the same to it.
+One bridge over SSH between the laptop where a person sits and every Linux their agents work on. A server and a virtual machine on that laptop are the same to it.
 
-Here the laptop is Desk, and the Linux is Attic.
+Here the laptop is Desk, the Linux is Attic, and the person is Marta. How it is built stands in [architecture.md](architecture.md).
 
-## Decisions
+## Who asks for what
 
-- **Desk always connects.** Attic holds no key to Desk, and nothing on Desk listens in the network. Desk knows from the connection which host asks. What a message says about it never counts.
-- **Every host is an SSH destination** that already works without a password. Mail Room adds no login.
-- **stdin and stdout carry the talk**, one line of JSON each. `ssh -R` with a Unix socket is refused by some virtual machines. `ssh -L` on a living connection works on all that were tried.
-- **Requests are files.** A command on Attic writes its request into a folder and waits for the answer beside it. So a request outlives a sleeping Desk with no more machinery.
-- **Node 24, TypeScript that runs as it is, no packages, no build.**
+| | Who | Asks | So that |
+|---|---|---|---|
+| R1 | a tool on Attic | opens a web page | Marta sees it at once, on Desk |
+| R2 | a tool on Attic | waits for a sign-in that returns to `localhost` | it is signed in, and Marta did nothing but sign in |
+| R3 | an agent on Attic | hands Marta a file or a folder | it lies on Desk, and the agent can say where |
+| R4 | an agent on Attic | shows a page that runs on Attic | Marta opens one link |
+| R5 | an agent on Attic | takes what Marta put there for it | she drags a file into a folder and is done |
+| R6 | an agent on Attic | asks while Desk sleeps | the request goes when Desk is back, and the agent knows |
+| R7 | Marta | adds a computer | one line of settings on Desk |
+| R8 | whoever installs it | asks whether it works | one command says yes, or what mends it |
 
-## Parts
+## What holds for all of it
 
-| Where | What | Does |
-|---|---|---|
-| Attic | `mailroom open, show, give, take` | writes a request, waits a few seconds for the answer, says in plain words what happened |
-| Attic | `mailroom listen` | started by Desk over SSH. Hands requests to stdout, takes answers from stdin, says when a port stops listening |
-| Desk | `mailroom laptop` | a service of the user. Keeps one connection to each host, does what is asked, connects again after sleep |
+- **Desk always connects.** Attic holds no key to Desk, and nothing of Desk listens in the network. Desk knows from the connection which host asks. What a message says about it never counts.
+- **A host is an SSH destination** that works without a password. Mail Room adds no login of its own.
+- **A host sees its own folder of the box,** and no other.
+- **Each answer is for an agent that never heard of Mail Room:** what happened, and what to do now. Done or waiting ends with 0, and a refusal with 1.
+- **Nothing is done twice.** Desk remembers each request that it finished, for 30 days, also over a restart. One cut in the middle is asked again.
+- **Marta's things are never written over.**
 
-Everything lies in `~/.oma/mail-room/`: `config`, `data` (requests, answers), `cache` (SSH control sockets) and `program`. Desk's `config/laptop.json` names the hosts, `{"hosts": [{"name": "Attic", "ssh": "attic"}], "box": "~/Box"}`.
+## Settings
 
-Desk sends a beat every 15 seconds. When Attic has heard none for 40, Desk counts as away: the command says that the request waits, and ends well. When Desk is back, `listen` hands over what waits. A second `listen` replaces the first. Desk remembers the numbers of the requests it has done, so nothing is done twice after a cut.
+Only Desk has them, in `~/.oma/mail-room/config/laptop.json`:
 
-## open
+```json
+{"hosts": [{"name": "Attic", "ssh": "attic"}], "box": "~/Box"}
+```
+
+`ssh` is whatever Marta would type after `ssh`. `name` is the name of the folder in the box. A host may have a `command`, when Mail Room lies somewhere else there. The service reads its settings when it starts. A Mac, and any computer with such a `config` folder, counts as the laptop.
+
+## mailroom open
+
+`mailroom-open <url>` is the same command in one word, for `BROWSER` and `xdg-open`.
+
+```
+$ mailroom open 'https://id.example/authorize?redirect_uri=http://localhost:5000/back'
+Opened in the browser on the person's laptop. Port 5000 of this computer is forwarded to the laptop for as long as it listens, 10 minutes at most.
+Address: https://id.example/authorize?redirect_uri=http://localhost:5000/back
+```
 
 1. Only `http` and `https`.
-2. Look for the port that a sign-in returns to: `redirect_uri` on `localhost`, `127.0.0.1` or `[::1]`, also when encoded up to three times; otherwise any such address in the link.
-3. With a port: it has to be 1024 or higher, listening on Attic within 5 seconds, and free on Desk. Desk forwards it, on its loopback only, and only then opens the page. The forward ends when the port on Attic stops listening, and after 10 minutes at most.
-4. A link that itself points at `localhost` means Attic's. It is never opened against a program of Desk: when the port is taken there, the answer is no, with the reason.
-5. A link waits for a sleeping Desk for 10 minutes. Then the sign-in has timed out, and the request is dropped.
+2. The port to which a sign-in returns is the one in `redirect_uri`, on `localhost`, `127.0.0.1` or `[::1]`, also when it is encoded up to three times. Without `redirect_uri` it is the first such address in the link.
+3. The port is 1024 or higher, listens on Attic within 5 seconds, and is free on Desk. Desk forwards it to its own loopback, and only then opens the page. The forward ends when the port on Attic stops listening, and after 10 minutes at most.
+4. A link that itself points at `localhost` means Attic's. It is never opened against a program of Desk. When it also names a return port, both are forwarded. Other spellings of this computer, such as `0.0.0.0`, are refused.
+5. The address is always printed, so that a person can still open it by hand.
 
-`mailroom-open <url>` is the same for `BROWSER` and `xdg-open`, which take one word.
+```
+$ mailroom open 'http://localhost:5000/'
+Not opened on the person's laptop: port 5000 is already in use on the laptop. Start the program or the sign-in again on another port.
+Address: http://localhost:5000/
+```
 
-## give and take
+**Desk is away.** The page opens if Desk is back within 10 minutes and the tool still waits. Otherwise the request is dropped, because the sign-in has timed out. Attic's clock alone decides how old it is: two computers need not agree on the time.
 
-- `give <path> [name]`: Desk fetches it with rsync over the same connection into a new folder beside the box, then moves it to `~/Box/Attic/<name>`. A name that is there already gets a number; nothing of the person is written over. The name is one plain name: no slash, no leading dot, not `For agents`. Waits without limit.
-- `take [name]`: Desk sends the named thing from `~/Box/Attic/For agents/`, and follows no symbolic link. With no name it lists what lies there. A host sees no other folder.
+```
+$ mailroom open 'https://example.org/'
+The person's laptop is not connected (asleep, or Mail Room is not running there). The request waits: the page opens by itself if the laptop takes it within 10 minutes, after that it is dropped. Do not run this again for the same address. "mailroom status" shows what waits.
+Address: https://example.org/
+```
 
-## show
+While Desk is there but slow, `open` waits 20 seconds for the answer and `give` 90. Then they say that the request still runs, and end with 0.
 
-`tailscale serve` on Attic where Tailscale is, otherwise a forward and `http://attic.localhost:<port>`. It looks whether the page answers before it gives the link. A port shared for something else is never taken over.
+## mailroom give
+
+```
+$ mailroom give report.pdf 'Report for Marta.pdf'
+Given. It is on the person's laptop at /home/you/Box/Attic/Report for Marta.pdf
+```
+
+- Desk fetches it over the living connection into a hidden folder beside the box, then moves it. Marta never sees half a file.
+- A name that is there already gets a number: `Report for Marta-2.pdf`.
+- The name is one plain name: no slash, no leading dot, not `For agents`. Desk checks it again.
+- What a symbolic link points at is copied. No link arrives on Desk.
+- A name without an ending gets the one of the file, so that Desk knows which program opens it *(not built yet)*.
+- While Desk is away it waits without limit. What is copied is the file as it is then, so the answer asks the agent to leave it where it is. When it is gone by then, `mailroom status` says so, once *(not built yet)*.
+
+## mailroom status
+
+Ends with 0 when this side works. Otherwise it ends with 1, and the last line says what does not work and what mends it. A laptop that is away is normal.
+
+```
+$ mailroom status                                      on Attic
+Laptop: not connected, last heard 3 min ago. That is normal while it sleeps.
+Waiting for the laptop: 1
+  give "report.pdf", asked 2 min ago
+```
+
+```
+$ mailroom status                                      on Desk
+This is the laptop side.
+Attic: not connected
+Cannot reach Attic (Connection refused): check that it is on and that "ssh" to it works without a password; Mail Room keeps trying by itself.
+```
+
+## mailroom show *(not built yet)*
+
+One link to what runs on a port of Attic: `tailscale serve` where Tailscale is, otherwise a forward and `http://attic.localhost:<port>`. It looks whether the page answers before it gives the link, and never takes over a port that is shared for something else.
+
+## mailroom take *(not built yet)*
+
+`mailroom take` lists what lies in `~/Box/Attic/For agents/`. `mailroom take <name>` brings it into the folder where the agent stands. It follows no symbolic link on Desk.
 
 ## Left out
 
-Keeping folders in step, joining hosts to one another, installing, and standing in for SSH or Tailscale.
+Keeping folders in step, joining hosts to one another, installing, starting programs, standing in for SSH or Tailscale, and Windows.
