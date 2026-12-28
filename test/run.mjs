@@ -23,7 +23,7 @@ const FILES = { memory: 'test/behaviour/**/*.test.ts', contracts: 'test/contract
 /** How many programs the tests of a file may start, with those that these start in turn; one that is not here starts none. The one budget: their number is the same on every machine, and a busy one stretches the clock and the processor time alike. */
 // setup.test.ts runs the shell scripts, and each tool a script calls counts as a program.
 // network: the one place that proves its real side, against a stand-in for `tailscale`.
-const PROGRAMS_MOST = { 'test/contracts/browser.test.ts': 2, 'test/contracts/hosts.test.ts': 9, 'test/contracts/network.test.ts': 15, 'test/smoke/program.test.ts': 20, 'test/smoke/setup.test.ts': 100 };
+const PROGRAMS_MOST = { 'test/contracts/browser.test.ts': 2, 'test/contracts/hosts.test.ts': 9, 'test/contracts/network.test.ts': 16, 'test/smoke/program.test.ts': 20, 'test/smoke/setup.test.ts': 100 };
 /** Tests that may be skipped, as 'the name of the test': 'why, and who allowed it'. */
 const noSshd = 'where sshd is not installed there is no server to run the real side of hosts against, and no computer has to install one only for the tests';
 const MAY_SKIP = {

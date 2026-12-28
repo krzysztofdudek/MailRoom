@@ -81,6 +81,11 @@ test('real network: asks sudo for no password when this user may not', async () 
   assert.equal(text(served), 'http://localhost:8080\n');
 });
 
+test('real network: a tailscale that fails is unreadable', async () => {
+  const tailscale = put(join(temporary(), 'tailscale'), '#!/bin/sh\nexit 1\n', 0o755);
+  assert.equal(await tailscaleNetwork(tailscale, tailscale).shared(5000), 'unreadable');
+});
+
 test('real network: a port that serves something else than one plain address is taken', async () => {
   const folder = temporary();
   const status = JSON.stringify({ TCP: { '5000': { TCPForward: 'localhost:22' } }, Foreground: { a: { TCP: { '6000': { HTTPS: true } } } } });
