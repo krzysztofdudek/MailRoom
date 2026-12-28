@@ -1,12 +1,13 @@
 import type { Network } from '../../src/ports/network.ts';
 import type { Program } from './clock.ts';
 
-export type Tailscale = { state: 'on' | 'refuses' | 'off'; name: string; serves: Map<number, string> };
+export type Tailscale = { state: 'on' | 'refuses' | 'down' | 'off'; name: string; serves: Map<number, string> };
 
 export const simulatedNetwork = (tailscale: Tailscale, program: Program): Network => ({
-  name: async () => (tailscale.state === 'off' ? undefined : tailscale.name),
+  name: async () => (tailscale.state === 'off' || tailscale.state === 'down' ? undefined : tailscale.name),
   async shared(port) {
-    if (tailscale.state === 'off') return 'unreadable';
+    if (tailscale.state === 'off') return 'absent';
+    if (tailscale.state === 'down') return 'unreadable';
     const to = tailscale.serves.get(port);
     return to === undefined ? 'nothing' : { to };
   },

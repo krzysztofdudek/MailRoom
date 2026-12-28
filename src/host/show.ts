@@ -82,7 +82,7 @@ async function add(p: HostPorts, port: number, to = `http://localhost:${port}`):
     if (target.scheme === 'https') return refuse(`Not shown: Tailscale here refused to share port ${port}, and ${forTailscale.slice(11)}`);
     const second: Shown = { id, port, to, way: 'laptop' };
     if (!(await p.mailbox.show(second))) return refuse(`Not shown: somebody else showed port ${port} at the same time. Run this again.`);
-    return onTheLaptop(p, second, id, 'Tailscale here refused to share it. ');
+    return onTheLaptop(p, second, id, share === 'absent' ? 'There is no Tailscale here any more. ' : 'Tailscale here refused to share it. ');
   }
   // Taken back while Tailscale was at work: what was just shared has nobody to end it.
   if (!(await p.mailbox.shown()).some((s) => s.id === entry.id)) {
@@ -136,12 +136,14 @@ async function hide(p: HostPorts, port: number): Promise<Said> {
   let left = '';
   if (entry.way === 'tailnet') {
     const share = await p.network.shared(port);
-    const stays = `Tailscale here did not end it: run "sudo tailscale serve --https=${port} off", then this again.`;
-    if (share === 'unreadable') return refuse(`Still shown: ${stays}`);
+    const end = `"sudo tailscale serve --https=${port} off"`;
+    if (share === 'absent') left = ' There is no Tailscale on this computer any more, so its share is gone with it.';
+    else if (share === 'unreadable') left = ` Tailscale here cannot be asked, so its share of the port may still exist: end it with ${end}.`;
     // Only what is ours: somebody may have shared the port since.
-    if (share !== 'nothing') {
+    else if (share !== 'nothing') {
       if (!entry.made || !same(share.to, entry.to, port)) left = ` ${theirs}`;
-      else if (!(await p.network.unshare(port))) return refuse(`Still shown: ${stays}`);
+      else if (!(await p.network.unshare(port)))
+        return refuse(`Still shown: Tailscale here did not end it: run ${end}, then this again.`);
     }
   }
   await p.mailbox.hide(port);

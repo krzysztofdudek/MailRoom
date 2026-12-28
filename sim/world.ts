@@ -34,7 +34,7 @@ file Attic report.pdf            a file appears in the agent's folder    remove 
 link Attic short report.pdf      a symbolic link there
 marta signs-in                   Marta signs in on the newest page of her browser
 container Attic 172.17.0.2:8080  a page answers at another address that Attic can reach
-tailscale Attic on|refuses|off   Attic has Tailscale, may not use it, or has none
+tailscale Attic on|refuses|down|off   Attic has Tailscale, may not use it, cannot ask it, or has none
 tailscale Attic serves 8080 <to> somebody else shares a port there        tailscale Attic shows
 marta opens <link>               Marta opens a link in her browser
 marta puts Attic a.txt [bytes]   Marta puts a file into the folder for agents of Attic      marta links Attic <name> <path>
@@ -306,7 +306,7 @@ export function openWorld() {
         const tailscale = host(one).tailscale;
         if (two === 'shows') return [...tailscale.serves].map(([port, to]) => `${port} -> ${to}`).join(', ') || 'nothing';
         if (two === 'serves') tailscale.serves.set(Number(three), words[4]);
-        else if (two === 'on' || two === 'refuses' || two === 'off') tailscale.state = two;
+        else if (two === 'on' || two === 'refuses' || two === 'down' || two === 'off') tailscale.state = two;
         else throw new Error(`Tailscale cannot "${two}"`);
         break;
       }

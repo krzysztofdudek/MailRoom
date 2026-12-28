@@ -22,15 +22,21 @@ function contract(side: string, make: () => Side) {
     assert.equal(await network.shared(8080), 'nothing');
     assert.equal(await refused.share(8080, 'http://localhost:8080'), false);
     assert.equal(await off.name(), undefined);
-    assert.equal(await off.shared(8080), 'unreadable');
+    assert.equal(await off.shared(8080), 'absent');
   });
 }
 
 contract('simulated', () => {
   const calendar = makeCalendar(makePace(), 0);
   const program = calendar.start({ offset: 0, asleep: false });
-  const of = (state: 'on' | 'refuses' | 'off') => simulatedNetwork({ state, name: 'attic.example.ts.net', serves: new Map() }, program);
+  const of = (state: 'on' | 'refuses' | 'down' | 'off') => simulatedNetwork({ state, name: 'attic.example.ts.net', serves: new Map() }, program);
   return { network: of('on'), refused: of('refuses'), off: of('off') };
+});
+
+test('simulated network: says when it is there and cannot be asked', async () => {
+  const program = makeCalendar(makePace(), 0).start({ offset: 0, asleep: false });
+  const down = simulatedNetwork({ state: 'down', name: 'attic.example.ts.net', serves: new Map() }, program);
+  assert.deepEqual([await down.name(), await down.shared(8080), await down.share(8080, 'http://localhost:8080')], [undefined, 'unreadable', false]);
 });
 
 /** A stand-in for `tailscale` that holds what one port shows in a file, and writes only for one who may. */

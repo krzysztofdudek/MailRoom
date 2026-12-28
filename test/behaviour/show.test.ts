@@ -236,3 +236,20 @@ test('the world names a waiting request that has no name by what it is and its p
   await world.reached('mailbox.answer');
   assert.deepEqual(world.waiting(), ['show port 8080']);
 });
+
+for (const [state, then, said] of [
+  ['off', 'there is no Tailscale on this computer any more', /^Port 8080 is not shown any more\. There is no Tailscale on this computer any more, so its share is gone with it\.$/],
+  ['down', 'Tailscale cannot be asked', /^Port 8080 is not shown any more\. Tailscale here cannot be asked, so its share of the port may still exist: end it with "sudo tailscale serve --https=8080 off"\.$/],
+] as const)
+  test(`what was shared is taken off the list when ${then}`, async () => {
+    const world = await started('program Attic 8080', 'tailscale Attic on', 'Attic$ mailroom show 8080', `tailscale Attic ${state}`);
+    assert.match(await world.do('Attic$ mailroom show --off 8080'), said);
+    assert.equal(world.runs.at(-1)!.code, 0);
+    assert.match(await world.do('Attic$ mailroom show'), /^Nothing is shown/);
+  });
+
+test('a port whose Tailscale is gone is shown on the laptop instead', async () => {
+  const world = await started('program Attic 8080', 'tailscale Attic on', 'Attic$ mailroom show 8080', 'tailscale Attic off');
+  assert.match(await world.do('Attic$ mailroom show 8080'), /^http:\/\/attic\.localhost:8080\/\nThere is no Tailscale here any more\. It answers\./);
+  assert.match(await world.do(`marta opens ${LINK}`), /^The page of Attic/);
+});
