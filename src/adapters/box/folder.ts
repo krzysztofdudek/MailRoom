@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { chmodSync, cpSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { numbered } from '../../domain/names.ts';
 import type { Box } from '../../ports/box.ts';
@@ -11,7 +11,8 @@ function strip(path: string): number {
   const kind = there(path);
   if (!kind || kind.isFile()) return 0;
   if (!kind.isDirectory()) {
-    rmSync(path, { force: true });
+    // Not rmSync: on a Mac it throws ERR_FS_EISDIR for a link to a folder.
+    unlinkSync(path);
     return 1;
   }
   chmodSync(path, kind.mode | 0o700);
