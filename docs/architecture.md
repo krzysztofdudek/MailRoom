@@ -16,6 +16,7 @@ mailroom laptop  ── ssh, one per host ──►  mailroom listen
 - **stdin and stdout carry the talk,** because some virtual machines refuse `ssh -R` with a Unix socket. Forwards that are added to a living connection worked on all that were tried.
 - **A request is a file.** It outlives a sleeping Desk, a cut and a restart with no more machinery.
 - **Everything that Attic sends is untrusted on Desk.** A line has a largest length, and an unknown one is dropped. Address, port and name are checked again, and go to other programs as one argument, never through a shell. The path for rsync holds only plain characters, because a remote shell may read it.
+- **Only Mail Room's own forwards.** Marta's SSH config may name forwards for a host. The connection is opened with `ClearAllForwardings`. Every later call on it, `-O forward`, `-O cancel` and the `ssh` of rsync, takes `-F none` and the socket, because it would otherwise read that config again and add or end her forwards *(not built yet)*.
 - **An address may hold a one-time code.** It leaves the disk of Attic with the answer, or with the next command of Mail Room after its 10 minutes *(only `status` and `listen` do so yet)*, and never comes into a file or a log of Desk.
 
 ## The talk
@@ -23,7 +24,7 @@ mailroom laptop  ── ssh, one per host ──►  mailroom listen
 | From | Line | Means |
 |---|---|---|
 | Attic | `{"t":"ready","data":<path>}` | I listen, and my requests lie there |
-| Desk | `{"t":"hello"}`, then `{"t":"beat"}` every 15 s | I am here. After 40 s without one, Desk counts as away |
+| Desk | `{"t":"hello","name"}` *(the name: not built yet)*, then `{"t":"beat"}` every 15 s | I am here, and you are called so in my settings. After 40 s without one, Desk counts as away |
 | Attic | `{"t":"request","request":{"id","created","kind":"open","url"}}` or `{…"kind":"give","name"}` | do this |
 | Desk | `{"t":"answer","id","ok","text"}` | done or refused, in words for the agent |
 | Attic | the same with `"kind":"show","port","to"`, `"kind":"hide","port"` or `"kind":"take","name"` *(not built yet)* | forward it, end that, list or send what lies for agents |

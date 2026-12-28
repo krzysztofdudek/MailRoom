@@ -34,7 +34,7 @@ Only Desk has them, in `~/.oma/mail-room/config/laptop.json`:
 {"hosts": [{"name": "Attic", "ssh": "attic"}], "box": "~/Box"}
 ```
 
-`ssh` is whatever Marta would type after `ssh`. `name` is the name of the folder in the box. A host may have a `command`, when Mail Room lies somewhere else there. The service reads its settings when it starts. A Mac, and any computer with such a `config` folder, counts as the laptop.
+`ssh` is one word, the destination as Marta would type it after `ssh`. A port or a key stands in her SSH config. `name` is the name of the folder in the box. A host may have a `command`, when Mail Room lies somewhere else there. The service reads its settings when it starts. A computer with this file is the laptop, and so is every Mac *(not built yet: today the folder is enough)*. There `open`, `give`, `show` and `take` refuse, because they are for the hosts *(not built yet)*.
 
 ## mailroom open
 
@@ -47,7 +47,7 @@ Address: https://id.example/authorize?redirect_uri=http://localhost:5000/back
 ```
 
 1. Only `http` and `https`.
-2. The port to which a sign-in returns is the one in `redirect_uri`, on `localhost`, `127.0.0.1` or `[::1]`, also when it is encoded up to three times. Without `redirect_uri` it is the first such address in the link.
+2. The port to which a sign-in returns is the one in `redirect_uri`, on `localhost`, `127.0.0.1` or `[::1]`, also when it is encoded up to three times. Only a link without any `redirect_uri` is searched for the first such address *(not built yet: today it is searched also when `redirect_uri` leads elsewhere)*.
 3. The port is 1024 or higher, listens on Attic within 5 seconds, and is free on Desk. Desk forwards it to its own loopback, and only then opens the page. The forward ends when the port on Attic stops listening, and after 10 minutes at most.
 4. A link that itself points at `localhost` means Attic's. It is never opened against a program of Desk. When it also names a return port, both are forwarded. Other spellings of this computer, such as `0.0.0.0`, are refused.
 5. The address is always printed, so that a person can still open it by hand.
@@ -58,7 +58,7 @@ Not opened on the person's laptop: port 5000 is already in use on the laptop. St
 Address: http://localhost:5000/
 ```
 
-**Desk is away.** The page opens if Desk is back within 10 minutes and the tool still waits. Otherwise the request is dropped, because the sign-in has timed out. Attic's clock alone decides how old it is: two computers need not agree on the time.
+**Desk is away.** The page opens if Desk is back within 10 minutes and the tool still waits. Otherwise the request is dropped, because the sign-in has timed out. Attic's clock alone decides how old it is, because two computers need not agree on the time *(not built yet: today Desk looks too)*.
 
 ```
 $ mailroom open 'https://example.org/'
@@ -75,16 +75,32 @@ $ mailroom give report.pdf 'Report for Marta.pdf'
 Given. It is on the person's laptop at /home/you/Box/Attic/Report for Marta.pdf
 ```
 
-- Desk fetches it over the living connection into a hidden folder beside the box, then moves it. Marta never sees half a file.
+- Desk fetches it over the living connection into a hidden folder in the box, on the same disk *(not built yet: today beside it)*, then moves it. Marta never sees half a file.
 - A name that is there already gets a number: `Report for Marta-2.pdf`.
 - The name is one plain name: no slash, no leading dot, not `For agents`. Desk checks it again.
 - What a symbolic link points at is copied. No link arrives on Desk.
 - A name without an ending gets the one of the file, so that Desk knows which program opens it *(not built yet)*.
-- While Desk is away it waits without limit. What is copied is the file as it is then, so the answer asks the agent to leave it where it is. When it is gone by then, `mailroom status` says so, once *(not built yet)*.
+- While Desk is away it waits without limit. What is copied is the file as it is then, so the answer asks the agent to leave it where it is. When it is gone by then, the request ends with that answer.
+
+## How a request that waited ended *(not built yet)*
+
+The command has long ended when Desk comes back. So its last words are where to look: `"mailroom status" shows how it ended`. For a day, `mailroom status` on Attic lists each request that ended after its command did: given, with the path that it got; opened; refused, with the reason; or run out of time. It lists them however often it is asked, because several agents work on Attic. Of an address it shows the computer in it and nothing more.
+
+```
+$ mailroom status
+Laptop: connected, last heard 4 s ago.
+Nothing waits for the laptop.
+Ended in the last day:
+  give "report.pdf", 5 min ago: Given. It is on the person's laptop at /home/you/Box/Attic/report-2.pdf
+  open a page at id.example, 40 min ago: Not opened. The laptop was away for longer than 10 minutes. Start the sign-in again.
+```
 
 ## mailroom status
 
-Ends with 0 when this side works. Otherwise it ends with 1, and the last line says what does not work and what mends it. A laptop that is away is normal.
+Ends with 0 when this side works. Otherwise it ends with 1, and the last line says what does not work and what mends it. A laptop that is away is normal. "Works" means all that the commands need *(rsync and a missing program: not built yet)*:
+
+- `rsync` is on this computer. Without it: `rsync is missing here, and "mailroom give" needs it. Install it.`
+- Desk reaches each host. When SSH works and Mail Room is not there, it says so, `Attic has no Mail Room at <path>. Install it there.`, and not that SSH is broken.
 
 ```
 $ mailroom status                                      on Attic
@@ -118,7 +134,9 @@ It answers. The link works on the person's laptop, until "mailroom show --off 80
 
 - First it asks the page itself, for 5 seconds at most. Any HTTP answer will do. Without one it refuses: `Not shown: nothing answers at http://localhost:8080/. Start the program first.`
 - `mailroom show 8080 http://172.17.0.2:8080` shows what answers elsewhere, such as in a container.
-- With Tailscale it is `tailscale serve`, on the same port. When this user may not do that, it takes the second way and says so.
+- With Tailscale it is `tailscale serve`, on the same port. When that is refused, it takes the second way and says so.
+- `tailscale serve` is tried as this user, then with `sudo` if that asks for no password.
+- The name in the second link is the host's name in the settings of Desk, in small letters, with `-` for all but letters and digits: `My Box` is `my-box.localhost`.
 - A port that is shared for something else already, or taken on Desk, is refused with the advice to pick another one.
 - `mailroom show` alone lists what is shown. What is shown stays so over a cut, a sleep and a restart: Attic remembers it, and Desk forwards it again. While Desk is away, the second link is given all the same, with the words that it works when the laptop is back.
 
@@ -134,11 +152,22 @@ Taken: /home/dev/work/Contract.pdf. The person's copy stays where it was.
 ```
 
 - It lists and takes from `~/Box/Attic/For agents/` alone. Desk makes that folder when Attic first connects, so that Marta finds it.
+- A long list shows its first 200 names and says how many there are.
 - An empty folder says so, with the path that the agent can tell Marta.
 - A name that is there already in the agent's folder is refused, and nothing is written over.
 - No symbolic link of Desk is followed: one could lead out of the folder.
 - Nothing waits. While Desk is away it ends with 1 and says to run it again when the laptop is back, because the agent needs the file now or not at all.
 
+## Setting it up *(not built yet)*
+
+Another tool does it. Mail Room gives it what it needs:
+
+- The program lies in `~/.oma/mail-room/program` on Desk and on each host, all on Node 24. A host needs nothing else: no settings, no service.
+- Desk runs `mailroom laptop` as a service of the user, launchd on a Mac and a systemd user unit on Linux, started again when it ends. A browser that it started stays when the service ends. On Linux it starts with the desktop, because `xdg-open` needs it.
+- The service has not the environment of a terminal. When SSH works only there, such as through an agent for keys, `mailroom status` shows the words of SSH.
+- `BROWSER=mailroom-open`, and a link `xdg-open` to it, on a host without a desktop.
+- `mailroom status` is the check.
+
 ## Left out
 
-Keeping folders in step, joining hosts to one another, installing, starting programs, standing in for SSH or Tailscale, and Windows.
+Keeping folders in step, joining hosts to one another, installing itself, starting programs, standing in for SSH or Tailscale, and Windows.
