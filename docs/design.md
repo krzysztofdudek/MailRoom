@@ -102,11 +102,42 @@ Cannot reach Attic (Connection refused): check that it is on and that "ssh" to i
 
 ## mailroom show *(not built yet)*
 
-One link to what runs on a port of Attic: `tailscale serve` where Tailscale is, otherwise a forward and `http://attic.localhost:<port>`. It looks whether the page answers before it gives the link, and never takes over a port that is shared for something else.
+One link to what runs on a port of Attic.
+
+```
+$ mailroom show 8080                                   Tailscale on Attic
+https://attic.example.ts.net:8080/
+It answers. The link works on each device in the person's private network, until "mailroom show --off 8080".
+```
+
+```
+$ mailroom show 8080                                   no Tailscale
+http://attic.localhost:8080/
+It answers. The link works on the person's laptop, until "mailroom show --off 8080".
+```
+
+- First it asks the page itself, for 5 seconds at most. Any HTTP answer will do. Without one it refuses: `Not shown: nothing answers at http://localhost:8080/. Start the program first.`
+- `mailroom show 8080 http://172.17.0.2:8080` shows what answers elsewhere, such as in a container.
+- With Tailscale it is `tailscale serve`, on the same port. When this user may not do that, it takes the second way and says so.
+- A port that is shared for something else already, or taken on Desk, is refused with the advice to pick another one.
+- `mailroom show` alone lists what is shown. What is shown stays so over a cut, a sleep and a restart: Attic remembers it, and Desk forwards it again. While Desk is away, the second link is given all the same, with the words that it works when the laptop is back.
 
 ## mailroom take *(not built yet)*
 
-`mailroom take` lists what lies in `~/Box/Attic/For agents/`. `mailroom take <name>` brings it into the folder where the agent stands. It follows no symbolic link on Desk.
+```
+$ mailroom take
+photos/          12 files
+Contract.pdf     1.2 MB
+Take one into this folder with: mailroom take <name>
+$ mailroom take Contract.pdf
+Taken: /home/dev/work/Contract.pdf. The person's copy stays where it was.
+```
+
+- It lists and takes from `~/Box/Attic/For agents/` alone. Desk makes that folder when Attic first connects, so that Marta finds it.
+- An empty folder says so, with the path that the agent can tell Marta.
+- A name that is there already in the agent's folder is refused, and nothing is written over.
+- No symbolic link of Desk is followed: one could lead out of the folder.
+- Nothing waits. While Desk is away it ends with 1 and says to run it again when the laptop is back, because the agent needs the file now or not at all.
 
 ## Left out
 
