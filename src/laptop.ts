@@ -1,18 +1,22 @@
 import { spawn, execFile } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { checkAddress } from './address.ts';
-import { BEAT_EVERY, OPEN_LASTS, alive, folder, isId, isPort, lines, paths, readJson, writeJson } from './common.ts';
+import { place, strip } from './box.ts';
+import { BEAT_EVERY, OPEN_LASTS, alive, folder, isId, isPort, lines, paths, plainName, plainPath, readJson, sleep, writeJson } from './common.ts';
 import type { Answer } from './common.ts';
 import { readConfig } from './config.ts';
 import type { Config, Host } from './config.ts';
 import { free } from './ports.ts';
 import { laptopStatusFile } from './status.ts';
 
+export type Fetched = 'ok' | 'cut' | { problem: string };
+
 export type Deps = {
+  fetch: (host: Host, id: string, into: string) => Promise<Fetched>;
   free: (port: number) => Promise<boolean>;
   forward: (host: Host, port: number) => Promise<boolean>;
   cancel: (host: Host, port: number) => Promise<void>;
@@ -24,12 +28,15 @@ export class Desk {
   deps: Deps;
   doneFile: string;
   done: Record<string, Answer & { at: number }>;
+  box: string;
+  incoming = new Set<string>();
   jobs = new Map<string, Promise<void>>();
   forwards = new Map<number, { host: Host; timer: NodeJS.Timeout }>();
   opening: Promise<unknown> = Promise.resolve();
 
-  constructor(deps: Deps, doneFile: string) {
+  constructor(deps: Deps, doneFile: string, box: string) {
     this.deps = deps;
+    this.box = box;
     this.doneFile = doneFile;
     this.done = readJson(doneFile) ?? {};
   }
@@ -38,13 +45,13 @@ export class Desk {
     if (message.t === 'closed' && isPort(message.port) && this.forwards.get(message.port)?.host === host)
       return this.unforward(message.port);
     const request = message.t === 'request' ? message.request : undefined;
-    if (!request || !isId(request.id) || request.kind !== 'open') return Promise.resolve();
+    if (!request || !isId(request.id) || (request.kind !== 'open' && request.kind !== 'give')) return Promise.resolve();
     const key = `${host.name}/${request.id}`;
     const job = (this.jobs.get(key) ?? Promise.resolve())
       .then(async () => {
         let given: Answer | undefined = this.done[key];
         if (!given) {
-          given = await this.open(host, request);
+          given = request.kind === 'give' ? await this.give(host, request) : await this.open(host, request);
           if (!given) return;
           this.remember(key, given);
         }
@@ -56,6 +63,34 @@ export class Desk {
       });
     this.jobs.set(key, job);
     return job;
+  }
+
+  async give(host: Host, request: any): Promise<Answer | undefined> {
+    const no = (text: string): Answer => ({ ok: false, text: `Not given: ${text}` });
+    if (!plainName(request.name)) return no('the laptop does not accept that name. Give the file another one.');
+    let staging: string | undefined;
+    try {
+      mkdirSync(this.box, { recursive: true });
+      // Beside the box, so that the person never sees half a file and the move stays on one disk.
+      staging = mkdtempSync(join(dirname(realpathSync(this.box)), '.mailroom-incoming-'));
+      this.incoming.add(staging);
+      const fetched = await this.deps.fetch(host, request.id, staging);
+      if (fetched === 'cut') return;
+      if (fetched !== 'ok') return no(`${fetched.problem} Run "mailroom give" again once that is mended.`);
+      const item = join(staging, 'item');
+      const removed = strip(item);
+      const target = place(item, join(this.box, host.name), request.name);
+      const links = removed ? ` ${removed} symbolic link(s) or special files were left out.` : '';
+      return { ok: true, text: `Given. It is on the person's laptop at ${target}${links}` };
+    } catch (e) {
+      return no(`the laptop could not put it into its box (${(e as Error).message}).`);
+    } finally {
+      if (staging) {
+        strip(staging);
+        rmSync(staging, { recursive: true, force: true });
+        this.incoming.delete(staging);
+      }
+    }
   }
 
   remember(key: string, given: Answer) {
@@ -170,13 +205,13 @@ export function laptop() {
   for (const path of [paths.data, paths.cache]) folder(path);
 
   const ssh = process.env.MAILROOM_SSH || 'ssh';
-  type Link = { child?: ChildProcess; control: string; connected: boolean; problem: string; wait: number };
+  type Link = { child?: ChildProcess; data?: string; control: string; connected: boolean; problem: string; wait: number };
   const links = new Map<Host, Link>();
   for (const host of config.hosts) {
     const control = join(paths.cache, createHash('sha256').update(host.name).digest('hex').slice(0, 8));
     // ssh adds 17 characters while it creates the socket, and a Mac allows 104.
-    if (Buffer.byteLength(control) > 86) {
-      console.error(`mailroom: the path ${control} is too long for SSH. Use a shorter MAILROOM_HOME.`);
+    if (Buffer.byteLength(control) > 86 || /\s/.test(control)) {
+      console.error(`mailroom: the path ${control} is too long for SSH, or has a space. Set another MAILROOM_HOME.`);
       process.exit(1);
     }
     links.set(host, { control, connected: false, problem: '', wait: 1000 });
@@ -186,8 +221,26 @@ export function laptop() {
     run(ssh, ['-o', `ControlPath=${links.get(host)!.control}`, '-o', 'BatchMode=yes', '-O', operation, '-L', spec, '--', host.ssh]);
   const specs = (port: number) => [`127.0.0.1:${port}:localhost:${port}`, `[::1]:${port}:localhost:${port}`];
 
+  const fetch = async (host: Host, id: string, into: string): Promise<Fetched> => {
+    const link = links.get(host)!;
+    const { child, data } = link;
+    if (!child || !data) return 'cut';
+    // The host's name never reaches rsync: it goes through the open connection or not at all.
+    const through = `${ssh} -o ControlPath=${link.control} -o ControlMaster=no -o ProxyCommand=false -o BatchMode=yes -o RemoteCommand=none`;
+    const failed = await new Promise<string | undefined>((done) =>
+      execFile('rsync', ['-rtL', '-e', through, `mailroom:${data}/give/${id}/`, `${into}/`], { maxBuffer: 1 << 24 }, (error, _, stderr) =>
+        done(error ? stderr.trim().split('\n')[0] || error.message : undefined),
+      ),
+    );
+    if (failed === undefined) return 'ok';
+    await sleep(1000);
+    if (link.child !== child || child.exitCode !== null) return 'cut';
+    return { problem: `rsync could not copy all of it, perhaps because of a broken link or an unreadable file (${failed.slice(0, 300)}).` };
+  };
+
   const desk = new Desk(
     {
+      fetch,
       free,
       openPage,
       async forward(host, port) {
@@ -205,6 +258,7 @@ export function laptop() {
       },
     },
     join(paths.data, 'done.json'),
+    config.box,
   );
 
   const report = () =>
@@ -253,7 +307,8 @@ export function laptop() {
     let complaint = '';
     child.stderr!.setEncoding('utf8').on('data', (text: string) => (complaint = (complaint + text).slice(-500)));
     lines(child.stdout!, (message) => {
-      if (message.t === 'ready') {
+      if (message.t === 'ready' && plainPath(message.data)) {
+        link.data = message.data;
         link.connected = true;
         link.problem = '';
         link.wait = 1000;
@@ -271,6 +326,7 @@ export function laptop() {
       link.connected = false;
       link.problem = problem;
       link.child = undefined;
+      link.data = undefined;
       desk.lost(host);
       if (ending) return;
       report();
@@ -286,6 +342,7 @@ export function laptop() {
   const end = () => {
     ending = true;
     for (const link of links.values()) link.child?.kill();
+    for (const staging of desk.incoming) rmSync(staging, { recursive: true, force: true });
     rmSync(laptopStatusFile, { force: true });
     process.exit(0);
   };

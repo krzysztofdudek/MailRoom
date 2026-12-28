@@ -9,6 +9,7 @@ export const paths = {
   config: join(root, 'config'),
   data: join(root, 'data'),
   cache: join(root, 'cache'),
+  give: join(root, 'data', 'give'),
   requests: join(root, 'data', 'requests'),
   answers: join(root, 'data', 'answers'),
 };
@@ -18,8 +19,22 @@ export const AWAY_AFTER = 40_000;
 export const OPEN_LASTS = 10 * 60_000;
 export const MAX_LINE = 64 * 1024;
 
-export type Request = { id: string; created: number; kind: 'open'; url: string };
+export type Request = { id: string; created: number } & (
+  | { kind: 'open'; url: string }
+  | { kind: 'give'; name: string }
+);
 export type Answer = { ok: boolean; text: string };
+
+export const plainName = (name: unknown): name is string =>
+  typeof name === 'string' &&
+  name !== '' &&
+  Buffer.byteLength(name) <= 200 &&
+  !/[/\x00-\x1f\x7f]/.test(name) &&
+  !name.startsWith('.') &&
+  name.normalize('NFKC').toLowerCase() !== 'for agents';
+
+// Goes into an rsync source, which the remote shell of some rsyncs reads unquoted.
+export const plainPath = (path: unknown): path is string => typeof path === 'string' && /^\/[A-Za-z0-9._/-]+$/.test(path);
 
 export const newId = () => `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
 export const isId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{1,16}-[a-f0-9]{8}$/.test(v);

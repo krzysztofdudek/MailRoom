@@ -14,13 +14,15 @@ function desk(taken: number[] = []) {
   const seen: any[] = [];
   const file = join(temporary(), 'done.json');
   const deps = {
+    fetch: async () => 'ok' as const,
     free: async (port: number) => !taken.includes(port),
     forward: async (_: unknown, port: number) => !!seen.push(['forward', port]),
     cancel: async (_: unknown, port: number) => void seen.push(['cancel', port]),
     openPage: async (href: string) => !!seen.push(['open', href]),
     send: (_: unknown, message: any) => void seen.push(['send', message.t, message.ok]),
   };
-  return { seen, desk: new Desk(deps, file), again: () => new Desk(deps, file) };
+  const box = temporary();
+  return { seen, desk: new Desk(deps, file, box), again: () => new Desk(deps, file, box) };
 }
 
 test('forwards before it opens, and stops when the port closes', async () => {

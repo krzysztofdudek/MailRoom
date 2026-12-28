@@ -9,7 +9,7 @@ export const laptopStatusFile = join(paths.data, 'laptop-status.json');
 
 const age = (ms: number) => (ms < 120_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`);
 
-const describe = (r: Request) => `open a page at ${URL.parse(r.url)?.host}`;
+const describe = (r: Request) => (r.kind === 'give' ? `give "${r.name}"` : `open a page at ${URL.parse(r.url)?.host}`);
 
 function laptopSide(said: string[]): string | undefined {
   const file = join(paths.config, 'laptop.json');

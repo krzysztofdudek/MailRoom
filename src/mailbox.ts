@@ -9,7 +9,7 @@ const requestFile = (id: string) => join(paths.requests, `${id}.json`);
 const answerFile = (id: string) => join(paths.answers, `${id}.json`);
 
 export function prepare() {
-  for (const path of [paths.data, paths.requests, paths.answers]) folder(path);
+  for (const path of [paths.data, paths.requests, paths.answers, paths.give]) folder(path);
 }
 
 export function post(request: Request) {
@@ -18,6 +18,7 @@ export function post(request: Request) {
 
 export function drop(id: string) {
   rmSync(requestFile(id), { force: true });
+  rmSync(join(paths.give, id), { recursive: true, force: true });
 }
 
 export function waiting(now = Date.now()): Request[] {

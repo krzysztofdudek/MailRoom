@@ -1,15 +1,11 @@
+import { homedir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { plainName } from './common.ts';
+
 export type Host = { name: string; ssh: string; command: string };
-export type Config = { hosts: Host[] };
+export type Config = { hosts: Host[]; box: string };
 
 const DEFAULT_COMMAND = '~/.oma/mail-room/program/bin/mailroom';
-
-export const plainName = (name: unknown): name is string =>
-  typeof name === 'string' &&
-  name !== '' &&
-  Buffer.byteLength(name) <= 200 &&
-  !/[\/\x00-\x1f\x7f]/.test(name) &&
-  !name.startsWith('.') &&
-  name.normalize('NFKC').toLowerCase() !== 'for agents';
 
 export function readConfig(raw: any): Config {
   if (!raw || !Array.isArray(raw.hosts) || !raw.hosts.length) throw new Error('it has no "hosts" list');
@@ -24,5 +20,8 @@ export function readConfig(raw: any): Config {
       throw new Error(`the "command" of host ${h.name} has to be text`);
     return { name: h.name, ssh: h.ssh, command: h.command ?? DEFAULT_COMMAND };
   });
-  return { hosts };
+  let box = raw.box ?? '~/Box';
+  if (typeof box === 'string' && box.startsWith('~/')) box = join(homedir(), box.slice(2));
+  if (typeof box !== 'string' || !isAbsolute(box)) throw new Error('"box" has to be a full path or start with "~/"');
+  return { hosts, box };
 }

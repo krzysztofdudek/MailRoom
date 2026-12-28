@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { standInSsh, temporary } from './stand-in.ts';
@@ -19,7 +19,7 @@ chmodSync(opener, 0o755);
 mkdirSync(join(desk, 'config'), { recursive: true });
 writeFileSync(
   join(desk, 'config', 'laptop.json'),
-  JSON.stringify({ hosts: [{ name: 'Attic', ssh: 'attic', command: `MAILROOM_HOME='${host}' '${mailroom}'` }] }),
+  JSON.stringify({ box: join(all, 'box'), hosts: [{ name: 'Attic', ssh: 'attic', command: `MAILROOM_HOME='${host}' '${mailroom}'` }] }),
 );
 
 const env = { ...process.env, MAILROOM_HOME: host };
@@ -58,6 +58,22 @@ test('a request waits for the laptop and goes when it is back', async () => {
   assert.equal(now.status, 0);
   assert.match(now.stdout, /Opened in the browser/);
   await until(() => onDesk().status === 0);
+
+  const folder = join(all, 'report of today');
+  mkdirSync(folder);
+  writeFileSync(join(folder, 'a b.txt'), 'hello');
+  symlinkSync(join(folder, 'a b.txt'), join(folder, 'link'));
+  for (const name of ['report of today', 'report of today-2']) {
+    const given = onHost('give', folder);
+    assert.equal(given.status, 0, given.stderr);
+    assert.match(given.stdout, /Given/);
+    const there = join(all, 'box', 'Attic', name);
+    assert.equal(readFileSync(join(there, 'link'), 'utf8'), 'hello');
+    assert.ok(lstatSync(join(there, 'link')).isFile());
+  }
+  assert.deepEqual(readdirSync(join(host, 'data', 'give')), []);
+  assert.deepEqual(readdirSync(all).filter((n) => n.startsWith('.mailroom')), []);
+  assert.equal(onHost('give', host).status, 1);
 });
 
 test('a second listen replaces the first', async () => {

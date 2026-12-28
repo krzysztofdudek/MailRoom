@@ -1,9 +1,21 @@
 import { randomBytes } from 'node:crypto';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { checkAddress } from './address.ts';
 import { AWAY_AFTER, isId, isPort, lines, paths, writeJson } from './common.ts';
+import type { Request } from './common.ts';
 import { answer, beatFile, forgetOldAnswers, listenerFile, prepare, waiting } from './mailbox.ts';
 import { listening } from './ports.ts';
+
+function whyGone(request: Request): string | undefined {
+  if (request.kind === 'give') {
+    if (existsSync(join(paths.give, request.id, 'item'))) return;
+    return `Not given: "${request.name}" was moved or deleted before the laptop could fetch it. Run "mailroom give" again.`;
+  }
+  const address = checkAddress(request.url);
+  if ('refused' in address || !address.ports.every(listening))
+    return 'The page was not opened: the program that waited for this sign-in has stopped. Start the sign-in again.';
+}
 
 export function listen() {
   prepare();
@@ -47,12 +59,9 @@ export function listen() {
     if (!greeted || Date.now() - heard > AWAY_AFTER) return;
     for (const request of waiting()) {
       if (sent.has(request.id)) continue;
-      const address = checkAddress(request.url);
-      if ('refused' in address || !address.ports.every(listening)) {
-        answer(request.id, {
-          ok: false,
-          text: 'The page was not opened: the program that waited for this sign-in has stopped. Start the sign-in again.',
-        });
+      const gone = whyGone(request);
+      if (gone) {
+        answer(request.id, { ok: false, text: gone });
         continue;
       }
       sent.add(request.id);
