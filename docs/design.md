@@ -138,6 +138,7 @@ It answers. The link works on the person's laptop, until "mailroom show --off 80
 - `mailroom show 8080 http://172.17.0.2:8080` shows what answers elsewhere, such as in a container.
 - With Tailscale it is `tailscale serve`, on the same port. When that is refused, it takes the second way and says so.
 - `tailscale serve` is tried as this user, then with `sudo` if that asks for no password.
+- A share of the same port to the same address that Mail Room did not make stays somebody else's: `show` gives its link and says so, it is not on the list, and `--off` leaves it as it is.
 - The name in the second link is the host's name in the settings of Desk, in small letters, with `-` for all but letters and digits: `My Box` is `my-box.localhost`.
 - A port is a number from 1024 to 65535.
 - A port that is shared for something else already, or taken on Desk, is refused with the advice to pick another one. Desk keeps trying a shown port that was taken since, and forwards it once it is free.

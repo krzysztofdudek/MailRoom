@@ -116,14 +116,22 @@ export function folderMailbox(root: string): Mailbox {
         rmSync(beside, { force: true });
       }
     },
+    // Beside the entry, so that nothing brings back one that was just taken away.
+    async made(port, id) {
+      prepare();
+      writeText(join(shown, `${port}.made`), id);
+    },
     async hide(port) {
       rmSync(file(shown, String(port)), { force: true });
+      rmSync(join(shown, `${port}.made`), { force: true });
     },
     async shown() {
       return stems(shown)
         .flatMap((stem) => {
           const entry = read(file(shown, stem));
-          return entry && isPort(entry.port) ? [entry as Shown] : [];
+          if (!entry || !isPort(entry.port)) return [];
+          const made = readText(join(shown, `${stem}.made`)) === entry.id;
+          return [(made ? { ...entry, made } : entry) as Shown];
         })
         .sort((a, b) => a.port - b.port);
     },

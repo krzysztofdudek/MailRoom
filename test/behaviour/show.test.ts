@@ -210,3 +210,23 @@ test('on the laptop show refuses', async () => {
   const world = await started();
   assert.match(await world.do('Desk$ mailroom show 8080'), /^Not shown: this is the person's laptop/);
 });
+
+test('a share that somebody else made to the same address gives its link, and is never taken for Mail Room\'s', async () => {
+  const world = await started('program Attic 8080', 'tailscale Attic on', 'tailscale Attic serves 8080 http://127.0.0.1:8080');
+  const out = await world.do('Attic$ mailroom show 8080');
+  assert.match(out, /^https:\/\/attic\.example\.ts\.net:8080\/\nIt answers\. .*not Mail Room's.*"mailroom show --off 8080" leaves it as it is/);
+  assert.match(await world.do('Attic$ mailroom show'), /^Nothing is shown/);
+  assert.doesNotMatch(await world.do('Attic$ mailroom status'), /Shown:/);
+  assert.match(await world.do('Attic$ mailroom show --off 8080'), /not Mail Room's.*stays as it is/);
+  assert.equal(await world.do('tailscale Attic shows'), '8080 -> http://127.0.0.1:8080');
+});
+
+test('a share made by hand after Mail Room was stopped before it made its own stays', async () => {
+  const world = await started('program Attic 8080', 'tailscale Attic on', 'hold network.share', 'Attic$ mailroom show 8080');
+  await world.reached('network.share');
+  await world.play(['restart Attic', 'program Attic 8080', 'tailscale Attic serves 8080 http://localhost:8080']);
+  assert.match(await world.do('Attic$ mailroom show'), /not Mail Room's/);
+  assert.match(await world.do('Attic$ mailroom show 8080'), /not Mail Room's/);
+  assert.match(await world.do('Attic$ mailroom show --off 8080'), /not Mail Room's.*stays as it is/);
+  assert.match(await world.do('tailscale Attic shows'), /8080 -> /);
+});

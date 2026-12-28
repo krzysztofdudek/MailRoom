@@ -50,9 +50,13 @@ function ofShown(side: string, make: () => Mailbox) {
     assert.equal(await mailbox.show(entry(9000, 'a-00000001')), true);
     assert.deepEqual(await Promise.all([mailbox.show(entry(8080, 'a-00000002')), mailbox.show(entry(8080, 'a-00000003'))]), [true, false]);
     assert.deepEqual(await mailbox.shown(), [entry(8080, 'a-00000002'), entry(9000, 'a-00000001')]);
+    await mailbox.made(8080, 'a-00000009');
+    await mailbox.made(9000, 'a-00000001');
+    assert.deepEqual((await mailbox.shown()).map((s) => !!s.made), [false, true]);
     await mailbox.hide(8080);
     await mailbox.hide(8080);
-    assert.deepEqual(await mailbox.shown(), [entry(9000, 'a-00000001')]);
+    await mailbox.made(8080, 'a-00000002');
+    assert.deepEqual(await mailbox.shown(), [{ ...entry(9000, 'a-00000001'), made: true }]);
   });
   test(`${side} mailbox: keeps what the laptop calls this computer, and what it last could not forward`, async () => {
     const mailbox = make();

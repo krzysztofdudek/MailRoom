@@ -75,6 +75,10 @@ export function simulatedMailbox(mail: Mail, program: Program, stir: () => void,
       stir();
       return true;
     },
+    async made(port, id) {
+      const entry = mail.shown.get(port);
+      if (entry?.id === id) entry.made = true;
+    },
     async hide(port) {
       mail.shown.delete(port);
       stir();

@@ -28,6 +28,8 @@ export type Mailbox = {
   /** Remembers that the port is shown. Says no when it is shown already: of two at once, one wins. */
   show(shown: Shown): Promise<boolean>;
   hide(port: number): Promise<void>;
+  /** The share of the private network for this entry is Mail Room's own: from now on the entry says `made`. */
+  made(port: number, id: string): Promise<void>;
   /** By port. */
   shown(): Promise<Shown[]>;
   /** What the laptop said it could not forward, the last time it said. */

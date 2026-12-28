@@ -1,5 +1,5 @@
 /** One port of a host that is shown, as the host remembers it. `id` is the request that began it. */
-export type Shown = { id: string; port: number; to: string; way: 'laptop' | 'tailnet' };
+export type Shown = { id: string; port: number; to: string; way: 'laptop' | 'tailnet'; made?: boolean };
 export type Target = { scheme: 'http' | 'https'; host: string; port: number };
 
 export function parseTarget(text: unknown): Target | undefined {
