@@ -34,18 +34,14 @@ function move(item: string, target: string) {
 }
 
 export function folderBox(): Box {
-  const open = new Set<string>();
   const discard = (path: string) => {
     strip(path);
     rmSync(path, { recursive: true, force: true });
-    open.delete(path);
   };
   return {
     async stage(box) {
       mkdirSync(box, { recursive: true });
-      const staging = mkdtempSync(join(box, STAGING));
-      open.add(staging);
-      return staging;
+      return mkdtempSync(join(box, STAGING));
     },
     async place(box, staging, host, name) {
       const item = join(staging, 'item');
@@ -67,7 +63,7 @@ export function folderBox(): Box {
     discard: async (staging) => discard(staging),
     async clean(box) {
       if (!there(box)) return;
-      for (const name of readdirSync(box)) if (name.startsWith(STAGING) && !open.has(join(box, name))) discard(join(box, name));
+      for (const name of readdirSync(box)) if (name.startsWith(STAGING)) discard(join(box, name));
     },
   };
 }

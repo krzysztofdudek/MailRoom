@@ -49,6 +49,7 @@ function contract(side: string, make: () => Side) {
     const { box, root, arrive, list } = make();
     arrive(`${root}/.mailroom-incoming-old/item`, 'half');
     arrive(`${root}/Attic/mine`, 'mine');
+    arrive(`${await box.stage(root)}/item`, 'half');
     await box.clean(root);
     assert.deepEqual(list(root), ['Attic']);
   });
