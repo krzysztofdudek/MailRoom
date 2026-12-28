@@ -21,7 +21,7 @@ test('status lists how a request ended after its command did, as often as it is 
   for (let times = 0; times < 2; times++) {
     const status = await world.do('Attic$ mailroom status');
     assert.match(status, /Ended in the last day:/);
-    assert.match(status, /give "report\.pdf", \d+ s ago: Given\. It is on the person's laptop at \/home\/marta\/Box\/Attic\/report\.pdf/);
+    assert.match(status, /give "report\.pdf", \d+ s ago: Given\. It is on the person's laptop at \/home\/you\/Box\/Attic\/report\.pdf/);
     assert.match(status, /open a page at id\.example, \d+ (s|min) ago: Not opened\. The laptop was away for longer than 10 minutes\. Start the sign-in again\./);
     assert.doesNotMatch(status, /secret/);
   }

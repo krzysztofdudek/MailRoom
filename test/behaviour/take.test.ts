@@ -26,7 +26,7 @@ test('what Marta put there is listed, folders first, and taken into the folder o
     'photos/          2 files\nContract.pdf     1.2 MB\nTake one into this folder with: mailroom take <name>',
   );
   assert.equal(await world.do('Attic$ mailroom take Contract.pdf'), "Taken: /home/dev/Contract.pdf. The person's copy stays where it was.");
-  assert.match(await world.do('Attic$ mailroom take photos/'), /^Taken: \/home\/ada\/photos\./);
+  assert.match(await world.do('Attic$ mailroom take photos/'), /^Taken: \/home\/dev\/photos\./);
   assert.match(await world.do('ls Attic'), /Contract\.pdf[\s\S]*photos\/a\.jpg/);
   assert.match(await world.do('look'), /Attic\/For agents\/Contract\.pdf/);
   assert.equal(world.requests(), 0);
@@ -79,7 +79,7 @@ test('while Desk is away nothing waits', async () => {
 test('while Desk is there, take waits as long as the copying takes', async () => {
   const world = await started('marta puts Attic a', 'hold hosts.deliver', 'Attic$ mailroom take a');
   assert.equal(await world.do('clock 20m'), '');
-  assert.match(await world.do('release hosts.deliver'), /Taken: \/home\/ada\/a\./);
+  assert.match(await world.do('release hosts.deliver'), /Taken: \/home\/dev\/a\./);
 });
 
 for (const [name, moves] of [
