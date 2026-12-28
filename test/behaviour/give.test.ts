@@ -8,13 +8,15 @@ const started = async () => {
   return world;
 };
 const BOX = '/home/you/Box';
+/** What lies in the box, without the folders for agents that Desk makes. */
+const given = (world: ReturnType<typeof openWorld>) => world.onDesk(BOX).filter((path) => !path.endsWith('/For agents') && path !== 'Cellar');
 
 test('a given file lies in the box of its host, and a taken name gets a number', async () => {
   const world = await started();
   await world.do('file Attic report.pdf');
   assert.equal(await world.do('Attic$ mailroom give report.pdf'), `Given. It is on the person's laptop at ${BOX}/Attic/report.pdf`);
   assert.match(await world.do('Attic$ mailroom give report.pdf'), /Attic\/report-2\.pdf$/);
-  assert.deepEqual(world.onDesk(BOX), ['Attic', 'Attic/report.pdf', 'Attic/report-2.pdf']);
+  assert.deepEqual(given(world), ['Attic', 'Attic/report.pdf', 'Attic/report-2.pdf']);
 });
 
 test('what a link points at is copied, and no link arrives', async () => {
@@ -34,7 +36,7 @@ test('two hosts give the same name at once, and each lands in its own folder', a
   await world.reached('box.place');
   await world.do('Cellar$ mailroom give a');
   await world.do('release box.place');
-  assert.deepEqual(world.onDesk(BOX).filter((p) => p.includes('/')), ['Cellar/a', 'Attic/a']);
+  assert.deepEqual(given(world).filter((p) => p.includes('/')), ['Cellar/a', 'Attic/a']);
 });
 
 test('a file that is gone when Desk is back ends the request with that answer', async () => {
@@ -47,7 +49,7 @@ test('a file that is gone when Desk is back ends the request with that answer', 
   await world.do('desk wakes');
   await world.do('clock 30s');
   assert.equal(world.requests(), 0);
-  assert.deepEqual(world.onDesk(BOX), []);
+  assert.deepEqual(given(world), ['Attic']);
 });
 
 test('Mail Room own folder is not given, and neither is a path that is not there', async () => {

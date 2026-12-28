@@ -11,6 +11,8 @@ export type Connection = {
   cancel(port: number): Promise<void>;
   /** Copies what is offered under this id into the folder, as `item`. */
   fetch(data: string, id: string, into: string): Promise<Fetched>;
+  /** Sends a file or a folder to where the request `id` waits for it over there. No link is followed or sent. */
+  deliver(path: string, data: string, id: string): Promise<Fetched>;
   close(): void;
 };
 

@@ -91,6 +91,27 @@ export function simulatedHosts(wire: Wire, program: Program): Hosts {
           copy(real, `${into}/item`);
           return broken ? { problem: 'rsync could not copy all of it (a link that leads nowhere).' } : 'ok';
         },
+        async deliver(path, data, id) {
+          if (over || !remote) return 'cut';
+          const place = `${data}/take/${id}`;
+          const base = path.slice(path.lastIndexOf('/') + 1);
+          const items = under(wire.disk, path).filter((one) => {
+            const entry = wire.disk.get(one);
+            return entry === null || typeof entry === 'string';
+          });
+          // Like rsync, it cannot make the place that the host has taken away.
+          const send = (some: string[]) =>
+            remote.disk.has(place) && some.forEach((one) => write(remote.disk, `${place}/got/${base}${one.slice(path.length)}`, wire.disk.get(one)!));
+          // Half of it arrives before the rest.
+          const half = Math.ceil(items.length / 2);
+          send(items.slice(0, half));
+          await program.step('hosts.deliver');
+          if (over) return 'cut';
+          if (!remote.disk.has(place)) return { problem: 'rsync could not copy all of it (the place is gone).' };
+          send(items.slice(half));
+          wire.stir();
+          return 'ok';
+        },
         close: () => queueMicrotask(() => gone({ problem: 'the connection ended', absent: false })),
       };
       return connection;

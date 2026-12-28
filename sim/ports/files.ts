@@ -34,8 +34,16 @@ export function remove(disk: Disk, path: string) {
 }
 
 /** `offers` lives on the disk of the host, and Desk's connection reads it. */
-export function simulatedFiles(disk: Disk, offers: Map<string, string>, program: Program, root: string): Files {
+export function simulatedFiles(
+  disk: Disk,
+  offers: Map<string, string>,
+  program: Program,
+  root: string,
+  landings: Map<string, Program> = new Map(),
+): Files {
   const gives = `${root}/data/give`;
+  const takes = `${root}/data/take`;
+  const full = (name: string) => `/home/dev/${name}`;
   return {
     async find(path) {
       const full = path.startsWith('/') ? path : `/home/dev/${path}`;
@@ -52,5 +60,25 @@ export function simulatedFiles(disk: Disk, offers: Map<string, string>, program:
     async withdraw(id) {
       offers.delete(id);
     },
+    holds: async (name) => disk.has(full(name)),
+    async landing(id) {
+      write(disk, `${takes}/${id}`, null);
+      landings.set(id, program);
+    },
+    waited: async (id) => !!landings.get(id)?.alive,
+    async land(id, name) {
+      await program.step('files.land');
+      const item = `${takes}/${id}/got/${name}`;
+      if (!disk.has(item)) return 'missing';
+      if (disk.has(full(name))) return 'there';
+      for (const one of under(disk, item)) write(disk, `${full(name)}${one.slice(item.length)}`, disk.get(one)!);
+      remove(disk, item);
+      return { path: full(name) };
+    },
+    async drop(id) {
+      remove(disk, `${takes}/${id}`);
+      landings.delete(id);
+    },
+    abandoned: async () => [...landings].filter(([, by]) => !by.alive).map(([id]) => id),
   };
 }

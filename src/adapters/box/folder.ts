@@ -1,6 +1,7 @@
 import { chmodSync, cpSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { numbered } from '../../domain/names.ts';
+import type { Lying } from '../../domain/listing.ts';
+import { numbered, plainName } from '../../domain/names.ts';
 import type { Box } from '../../ports/box.ts';
 import { there } from '../files/store.ts';
 
@@ -34,6 +35,17 @@ function move(item: string, target: string) {
   }
 }
 
+const forAgentsIn = (box: string, host: string) => join(box, host, 'For agents');
+
+// Counts without following any link.
+function count(path: string, into: Lying) {
+  const kind = there(path);
+  if (!kind) return;
+  if (kind.isFile()) into.files++;
+  else if (kind.isDirectory()) for (const name of readdirSync(path)) count(join(path, name), into);
+  else into.left++;
+}
+
 export function folderBox(): Box {
   const discard = (path: string) => {
     strip(path);
@@ -62,6 +74,24 @@ export function folderBox(): Box {
       }
     },
     discard: async (staging) => discard(staging),
+    async forAgents(box, host) {
+      const path = forAgentsIn(box, host);
+      mkdirSync(path, { recursive: true });
+      return path;
+    },
+    async lies(box, host) {
+      const folder = forAgentsIn(box, host);
+      // A link in place of either folder could lead out of the box.
+      if (!there(join(box, host))?.isDirectory() || !there(folder)?.isDirectory()) return [];
+      return readdirSync(folder).flatMap((name) => {
+        const path = join(folder, name);
+        const kind = there(path);
+        if (!plainName(name) || !(kind?.isFile() || kind?.isDirectory())) return [];
+        const one: Lying = { name, path, folder: kind.isDirectory(), size: kind.size, files: 0, left: 0 };
+        if (one.folder) count(path, one);
+        return [one];
+      });
+    },
     async clean(box) {
       if (!there(box)) return;
       for (const name of readdirSync(box)) if (name.startsWith(STAGING)) discard(join(box, name));

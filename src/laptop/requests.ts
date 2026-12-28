@@ -1,4 +1,5 @@
 import { checkAddress } from '../domain/address.ts';
+import { listing } from '../domain/listing.ts';
 import { isId, isPort, plainName } from '../domain/names.ts';
 import type { Host } from '../domain/settings.ts';
 import { DONE_KEPT } from '../domain/talk.ts';
@@ -82,6 +83,28 @@ export function requests(p: DeskPorts, box: string) {
     }
   }
 
+  /** The list of what lies for agents, or one of it sent over. */
+  async function lend(peer: Peer, from: Connection, data: string | undefined, request: any): Promise<Answer | undefined> {
+    const no = (text: string): Answer => ({ ok: false, text: `Not taken: ${text}` });
+    const { name } = request;
+    if (name !== undefined && !plainName(name)) return no('the laptop does not accept that name.');
+    try {
+      const folder = await p.box.forAgents(box, peer.host.name);
+      const lying = await p.box.lies(box, peer.host.name);
+      if (name === undefined) return { ok: true, text: listing(lying, folder) };
+      const one = lying.find((l) => l.name === name);
+      if (!one) return no(`there is no "${name}" in ${folder}. "mailroom take" lists what is there.`);
+      if (peer.connection !== from || !data) return;
+      const sent = await from.deliver(one.path, data, request.id);
+      if (sent === 'cut') return;
+      if (sent !== 'ok') return no(`${sent.problem} Run this again once that is mended.`);
+      return { ok: true, text: one.left ? ` ${one.left} symbolic link(s) or special files were left out.` : '' };
+    } catch (e) {
+      // A folder that may not be read is for the agent to hear, in these words.
+      return no(`the laptop could not read its box (${(e as Error).message}).`);
+    }
+  }
+
   async function remember(key: string, given: Given) {
     const old = p.clock.now() - DONE_KEPT;
     done![key] = { ok: given.ok, text: given.text, ports: given.ports, at: p.clock.now() };
@@ -126,9 +149,15 @@ export function requests(p: DeskPorts, box: string) {
     const key = `${peer.host.name}/${request.id}`;
     const data = peer.data;
     if (request.kind === 'show' || request.kind === 'hide') return shows(peer, from, request).catch(p.service.fault);
-    if (request.kind !== 'open' && request.kind !== 'give') return Promise.resolve();
+    if (request.kind !== 'open' && request.kind !== 'give' && request.kind !== 'take') return Promise.resolve();
     const job: Promise<void> = (jobs.get(key) ?? Promise.resolve())
       .then(async () => {
+        if (request.kind === 'take') {
+          // Wanted now or not at all, and doing it again changes nothing: it is not remembered.
+          const lent = await lend(peer, from, data, request);
+          if (lent && peer.connection === from) from.send({ t: 'answer', id: request.id, ...lent });
+          return;
+        }
         await record();
         let given: Given | undefined = done![key];
         if (!given) {

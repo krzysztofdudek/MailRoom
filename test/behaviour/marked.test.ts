@@ -29,7 +29,7 @@ test('what is being fetched lies in a hidden folder inside the box', async () =>
   await world.do('hold box.place');
   await world.do('Attic$ mailroom give a');
   await world.reached('box.place');
-  assert.match(world.onDesk('/home/you/Box')[0], /^\.mailroom-incoming-/);
+  assert.ok(world.onDesk('/home/you/Box').some((path) => /^\.mailroom-incoming-[^/]*$/.test(path)));
 });
 
 test('a name without an ending gets the one of the file', async () => {

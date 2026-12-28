@@ -14,4 +14,15 @@ export type Files = {
   offer(id: string, source: string): Promise<void>;
   offered(id: string): Promise<boolean>;
   withdraw(id: string): Promise<void>;
+  /** Whether the agent's folder holds this name. */
+  holds(name: string): Promise<boolean>;
+  /** A place where something for this request can arrive, waited for by this program. */
+  landing(id: string): Promise<void>;
+  /** Whether the program that made the place still runs. */
+  waited(id: string): Promise<boolean>;
+  /** Moves what arrived into the agent's folder, and never over anything. */
+  land(id: string, name: string): Promise<{ path: string } | 'there' | 'missing' | { problem: string }>;
+  drop(id: string): Promise<void>;
+  /** The places whose program has gone. */
+  abandoned(): Promise<string[]>;
 };

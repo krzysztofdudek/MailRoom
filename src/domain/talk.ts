@@ -12,6 +12,7 @@ export type Request = { id: string; created: number } & (
   | { kind: 'give'; name: string }
   | { kind: 'show'; port: number; to: string }
   | { kind: 'hide'; port: number }
+  | { kind: 'take'; name?: string }
 );
 export type Answer = { ok: boolean; text: string };
 export type Ended = Answer & { what: string; at: number };
@@ -24,13 +25,14 @@ export const isDone = (v: unknown): v is Done =>
 
 export function readRequest(raw: any): Request | undefined {
   if (!raw || !isId(raw.id)) return;
-  if (['open', 'give', 'show', 'hide'].includes(raw.kind)) return raw;
+  if (['open', 'give', 'show', 'hide', 'take'].includes(raw.kind)) return raw;
 }
 
 export function what(r: Request) {
   if (r.kind === 'give') return `give "${r.name}"`;
   if (r.kind === 'show') return `show port ${r.port}`;
   if (r.kind === 'hide') return `stop showing port ${r.port}`;
+  if (r.kind === 'take') return r.name === undefined ? 'list what lies for agents' : `take "${r.name}"`;
   return `open a page at ${URL.parse(r.url)?.host}`;
 }
 

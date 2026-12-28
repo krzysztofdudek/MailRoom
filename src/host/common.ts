@@ -40,12 +40,16 @@ export async function end(p: HostPorts, id: string, request: Request | undefined
   await p.files.withdraw(id);
 }
 
+export const STOPPED = 'Not taken: the command that asked was stopped.';
+
 /** What has run out leaves the disk, with the address it holds. */
 export async function sweep(p: HostPorts) {
   for (const { id, request } of await p.mailbox.waiting()) {
-    if (!request) await end(p, id, request, { ok: false, text: 'Not done: the file of this request was damaged. Run the command again.' });
+    if (request?.kind === 'take' && !(await p.files.waited(id))) await end(p, id, request, { ok: false, text: STOPPED });
+    else if (!request) await end(p, id, request, { ok: false, text: 'Not done: the file of this request was damaged. Run the command again.' });
     else if (request.kind === 'open' && p.clock.now() - request.created > OPEN_LASTS)
       await end(p, id, request, { ok: false, text: 'Not opened. The laptop was away for longer than 10 minutes. Start the sign-in again.' });
   }
+  for (const id of await p.files.abandoned()) await p.files.drop(id);
   for (const old of await p.mailbox.ended()) if (p.clock.now() - old.at > ENDED_KEPT) await p.mailbox.forget(old.id);
 }

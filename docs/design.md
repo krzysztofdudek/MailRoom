@@ -144,7 +144,7 @@ It answers. The link works on the person's laptop, until "mailroom show --off 80
 - The other address is `http`, a name or a number, and a port, with nothing after it. Desk checks it again. `https` is for Tailscale alone.
 - `mailroom show` alone lists what is shown, and beside each port what keeps it from working, such as a port that another program or another host has taken on Desk since. What is shown stays so over a cut, a sleep and a restart: Attic remembers it, and Desk forwards it again. While Desk is away, the second link is given all the same, with the words that it works when the laptop is back. A host that Desk never greeted does not know its name there: it says so and gives no link yet.
 
-## mailroom take *(not built yet)*
+## mailroom take
 
 ```
 $ mailroom take
@@ -156,6 +156,7 @@ Taken: /home/dev/work/Contract.pdf. The person's copy stays where it was.
 ```
 
 - It lists and takes from `~/Box/Attic/For agents/` alone. Desk makes that folder when Attic first connects, so that Marta finds it.
+- Folders are listed first. Hidden names are left out, and so is what is neither a file nor a folder.
 - A long list shows its first 200 names and says how many there are.
 - An empty folder says so, with the path that the agent can tell Marta.
 - A name that is there already in the agent's folder is refused, and nothing is written over.
