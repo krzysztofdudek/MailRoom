@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "exec": "sh",
+        "args": [
+          "${PLUGIN_ROOT}/hooks/mail-room.sh",
+          "copilot",
+          "SessionStart"
+        ],
+        "timeoutSec": 10
+      }
+    ],
+    "subagentStart": [
+      {
+        "type": "command",
+        "exec": "sh",
+        "args": [
+          "${PLUGIN_ROOT}/hooks/mail-room.sh",
+          "copilot",
+          "SubagentStart"
+        ],
+        "timeoutSec": 10
+      }
+    ]
+  }
+}

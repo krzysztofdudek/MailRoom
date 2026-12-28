@@ -1,0 +1,13 @@
+#!/bin/sh
+# install/off - takes off what install/up made. Settings, the box and what waits stay.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/common.sh"
+
+drop_service
+if [ -f "$program/.mail-room" ]; then
+  bin=$(installed_in)
+  if [ -n "$bin" ]; then drop_commands "$bin"; fi
+  rm -rf "$program"
+fi
+say 'Mail Room is off. Its settings, what waits and the box stay.'

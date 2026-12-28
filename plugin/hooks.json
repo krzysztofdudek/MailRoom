@@ -1,0 +1,11 @@
+{
+  "mail-room": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "sh ./hooks/mail-room.sh antigravity SessionStart",
+        "timeout": 10
+      }
+    ]
+  }
+}

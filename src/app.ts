@@ -1,9 +1,11 @@
+import { agentHears } from './domain/agents.ts';
 import { isLaptop } from './domain/laptop.ts';
 import type { Line } from './ports/line.ts';
 import { give } from './host/give.ts';
 import { listen } from './host/listen.ts';
 import { open } from './host/open.ts';
 import { hostStatus } from './host/status.ts';
+import { onLaptop, refuse } from './host/common.ts';
 import type { HostPorts, Said } from './host/common.ts';
 import { serve } from './laptop/serve.ts';
 import type { LaptopPorts } from './laptop/serve.ts';
@@ -26,10 +28,10 @@ export const makeLaptop = (ports: LaptopPorts) => ({ serve: () => serve(ports) }
 
 async function status(host: HostPorts, laptop: LaptopPorts): Promise<Said> {
   const said: string[] = [];
-  const onLaptop = isLaptop(host.system, await host.settings.read());
+  const laptopSide = isLaptop(host.system, await host.settings.read());
   const problems: string[] = [];
-  if (onLaptop) problems.push(...(await laptopStatus(laptop, said)));
-  if (!onLaptop || (await host.mailbox.claimed())) {
+  if (laptopSide) problems.push(...(await laptopStatus(laptop, said)));
+  if (!laptopSide || (await host.mailbox.claimed())) {
     const problem = await hostStatus(host, said);
     if (problem) problems.push(problem);
   }
@@ -37,11 +39,18 @@ async function status(host: HostPorts, laptop: LaptopPorts): Promise<Said> {
   return { code: problems.length ? 1 : 0, text: [...said, ...problems].join('\n') };
 }
 
+async function hook(host: HostPorts, program: string, event: string): Promise<Said> {
+  const words = agentHears(program, event);
+  if (!words) return refuse(`Mail Room knows no agent program "${program}".`);
+  return { code: 0, text: (await onLaptop(host)) ? '' : words };
+}
+
 /** A command that answers and ends. `laptop` and `listen` run on, and are started by name. */
 export async function command(host: HostPorts, laptop: LaptopPorts, [name, ...args]: string[]): Promise<Said> {
   if (!name || name === 'help' || [name, ...args].some((word) => word === '--help' || word === '-h')) return { code: 0, text: USAGE };
   if (name === 'open' && args.length === 1) return open(host, args[0]);
   if (name === 'give' && (args.length === 1 || args.length === 2)) return give(host, args[0], args[1]);
+  if (name === 'hook' && args.length === 2) return hook(host, args[0], args[1]);
   if (name === 'status' && !args.length) return status(host, laptop);
   return { code: 1, text: `There is no "mailroom ${[name, ...args].join(' ')}".\n${USAGE}` };
 }
