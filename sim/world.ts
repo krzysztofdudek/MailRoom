@@ -69,7 +69,7 @@ export function openWorld() {
   const desk = machine('Desk', { offset: 0, asleep: false });
   // The clocks of the three need not agree.
   const attic = machine('Attic', { offset: 3 * 60_000, asleep: false });
-  const cellar = machine('Cellar', { offset: 0, asleep: false });
+  const cellar = machine('Cellar', { offset: -2 * 3600_000, asleep: false });
   const hosts = [attic, cellar];
   const screen: Screen = { tabs: [] };
   const kept: Kept = { lines: [], faults: [] };

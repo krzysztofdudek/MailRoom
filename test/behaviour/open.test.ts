@@ -110,3 +110,8 @@ test('a host sees nothing of the other', async () => {
   await world.do('Cellar$ mailroom open https://cellar.example/x');
   assert.doesNotMatch(await world.do('Attic$ mailroom status'), /cellar/i);
 });
+
+test('how old a request is, the clock of its host alone decides', async () => {
+  const world = await started();
+  assert.match(await world.do('tool Cellar 5000'), /^Opened/);
+});

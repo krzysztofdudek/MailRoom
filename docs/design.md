@@ -58,7 +58,7 @@ Not opened on the person's laptop: port 5000 is already in use on the laptop. St
 Address: http://localhost:5000/
 ```
 
-**Desk is away.** The page opens if Desk is back within 10 minutes and the tool still waits. Otherwise the request is dropped, because the sign-in has timed out. Attic's clock alone decides how old it is, because two computers need not agree on the time *(not built yet: today Desk looks too)*.
+**Desk is away.** The page opens if Desk is back within 10 minutes and the tool still waits. Otherwise the request is dropped, because the sign-in has timed out. Attic's clock alone decides how old it is, because two computers need not agree on the time.
 
 ```
 $ mailroom open 'https://example.org/'

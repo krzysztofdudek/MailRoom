@@ -35,7 +35,6 @@ export function requests(p: DeskPorts, box: string) {
     const no = (text: string): Answer => ({ ok: false, text: `Not opened on the person's laptop: ${text}` });
     const address = checkAddress(request.url);
     if ('refused' in address) return no(address.refused);
-    if (p.clock.now() - request.created > OPEN_LASTS) return no('the request is older than 10 minutes. Start the sign-in again.');
 
     const added: number[] = [];
     const undo = async () => {
