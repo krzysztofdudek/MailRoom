@@ -68,6 +68,20 @@ Every file under `src/`, `sim/` and `test/` has to have a type (`required`).
 
 `src/host/` and `src/laptop/` do not use each other: they run on two computers and meet only in the lines of the talk. What both need is in the domain.
 
+| Port | Is |
+|---|---|
+| `clock` | the time, a pause, waiting until something is so, a new id |
+| `mailbox` | requests, answers, what is shown and the last beat, on Attic |
+| `listeners` | who listens on a port of this computer |
+| `pages` | whether a page answers |
+| `network` | Tailscale: is it there, share a port, end that |
+| `files` | what an agent gives, and the place where a taken thing goes |
+| `line` | the lines of the talk, as Attic sees them |
+| `hosts` | Desk's connections: open one, its lines, that it ended, forward a port, fetch and send files |
+| `browser` | opens a page for the person |
+| `box` | the folder of the person: put into it, list and read what is for agents |
+| `finished` | which requests Desk has done |
+
 ## Rules of the law
 
 | Rule | In | Why |
@@ -83,7 +97,7 @@ Every file under `src/`, `sim/` and `test/` has to have a type (`required`).
 | `invented-only` | the simulator but `pace`, the tests, `driver`, `saved-world` | this repository is public, and a world must not reach anybody. Addresses are those reserved for examples, this computer, or `example.ts.net`; the simulator reads no environment |
 | `document-names-the-law` | `law-and-document` | a type or rule that this document does not name has no written reason |
 
-The exceptions stand in `.lawcheck/rules/lib/allowed.mjs`, each a decision of the owner. One is there: `172.17.0.2`, the address of a container that the design shows.
+The exceptions stand in `.lawcheck/rules/lib/allowed.mjs`, each with its reason. A new one is a change of the law. One is there: `172.17.0.2`, the address of a container that the design shows.
 
 What the law cannot see:
 
