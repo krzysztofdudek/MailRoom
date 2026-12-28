@@ -17,7 +17,7 @@ export async function give(p: HostPorts, path: string, asked?: string): Promise<
   if (found === 'neither') return refuse(`Not given: ${path} is not a file or a folder.`);
   let name = asked ?? found.name;
   const own = extension(found.name);
-  if (asked !== undefined && found.isFile && ENDING.test(own) && !ENDING.test(extension(name))) name += own;
+  if (asked && found.isFile && ENDING.test(own) && !ENDING.test(extension(name))) name += own;
   if (!plainName(name))
     return refuse(
       `Not given: "${name}" cannot be the name on the laptop. Add another one: mailroom give <path> <name>, ` +
@@ -34,12 +34,12 @@ export async function give(p: HostPorts, path: string, asked?: string): Promise<
   const said = await hear(p, id, PATIENCE);
   if (said) return said;
   const why = (await heard(p)).connected
-    ? "The person's laptop is connected and has not finished yet (a large file, or a slow line)."
-    : "The person's laptop is not connected (asleep, or Mail Room is not running there).";
+    ? "The person's laptop is connected and has not finished yet (a large file, or a slow line). The request still runs:"
+    : "The person's laptop is not connected (asleep, or Mail Room is not running there). The request waits without limit:";
   return {
     code: 0,
     text:
-      `${why} The request waits without limit and "${name}" is copied by itself. Keep ${found.source} where it is until then, ` +
+      `${why} "${name}" is copied by itself. Keep ${found.source} where it is until then, ` +
       `and do not run this again. "mailroom status" shows how it ended.`,
   };
 }

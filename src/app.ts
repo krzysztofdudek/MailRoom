@@ -39,9 +39,9 @@ async function status(host: HostPorts, laptop: LaptopPorts): Promise<Said> {
 
 /** A command that answers and ends. `laptop` and `listen` run on, and are started by name. */
 export async function command(host: HostPorts, laptop: LaptopPorts, [name, ...args]: string[]): Promise<Said> {
+  if (!name || name === 'help' || [name, ...args].some((word) => word === '--help' || word === '-h')) return { code: 0, text: USAGE };
   if (name === 'open' && args.length === 1) return open(host, args[0]);
   if (name === 'give' && (args.length === 1 || args.length === 2)) return give(host, args[0], args[1]);
   if (name === 'status' && !args.length) return status(host, laptop);
-  if (name === 'help' || name === '--help') return { code: 0, text: USAGE };
-  return { code: 1, text: USAGE };
+  return { code: 1, text: `There is no "mailroom ${[name, ...args].join(' ')}".\n${USAGE}` };
 }

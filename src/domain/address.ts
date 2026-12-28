@@ -16,6 +16,12 @@ export function returnPort(link: string): number | undefined {
 export function checkAddress(text: unknown): Address | { refused: string } {
   if (typeof text !== 'string' || text.length > 16_000) return { refused: 'The address is missing or too long.' };
   const url = URL.parse(text);
+  // "localhost:5000" and "example.org/a" lack only their beginning.
+  const bare = /^(localhost|127\.0\.0\.1|\[::1\]|[\w-]+(\.[\w-]+)+)(:\d+)?(\/|$)/.exec(text);
+  if (bare) {
+    const scheme = /^(localhost|127\.|\[)/.test(text) ? 'http' : 'https';
+    return { refused: `This is not a web address. Give a full one: ${scheme}://${text}` };
+  }
   if (!url) return { refused: 'This is not a web address. Give a full one that starts with http:// or https://.' };
   if (url.protocol !== 'http:' && url.protocol !== 'https:')
     return { refused: `Only http and https addresses can be opened, not ${url.protocol}` };
