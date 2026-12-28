@@ -23,7 +23,7 @@ Here the laptop is Desk, the Linux is Attic, and the person is Marta. How it is 
 - **A host is an SSH destination** that works without a password. Mail Room adds no login of its own.
 - **A host sees its own folder of the box,** and no other.
 - **Each answer is for an agent that never heard of Mail Room:** what happened, and what to do now. Done or waiting ends with 0, and a refusal with 1.
-- **Nothing is done twice.** Desk remembers each request that it finished, for 30 days, also over a restart. One cut in the middle is asked again.
+- **Nothing is done twice.** Desk remembers each request that it finished, for 30 days, also over a restart. One cut in the middle is asked again. A sign-in counts as opened only while its forward stands: when the connection breaks in between, Desk forwards again on the next one, and does not open the page twice for it *(not built yet)*.
 - **Marta's things are never written over.**
 
 ## Settings
@@ -48,8 +48,9 @@ Address: https://id.example/authorize?redirect_uri=http://localhost:5000/back
 
 1. Only `http` and `https`.
 2. The port to which a sign-in returns is the one in `redirect_uri`, on `localhost`, `127.0.0.1` or `[::1]`, also when it is encoded up to three times. Only a link without any `redirect_uri` is searched for the first such address.
+   A `redirect_uri` that names this computer without a port is refused, because port 80 cannot be forwarded *(not built yet)*. Capital letters make no difference *(not built yet)*.
 3. The port is 1024 or higher, listens on Attic within 5 seconds, and is free on Desk. Desk forwards it to its own loopback, and only then opens the page. The forward ends when the port on Attic stops listening, and after 10 minutes at most. A port that is shown already stays shown: a sign-in uses its forward and neither times nor ends it. When what is shown there answers at another address, the sign-in is refused, with the advice to end that first.
-4. A link that itself points at `localhost` means Attic's. It is never opened against a program of Desk. When it also names a return port, both are forwarded. Other spellings of this computer, such as `0.0.0.0`, are refused.
+4. A link that itself points at `localhost` means Attic's. It is never opened against a program of Desk. This holds for addresses that name this computer. A name that only leads there, or a page that sends the browser on, cannot be seen from the address. When it also names a return port, both are forwarded. Other spellings of this computer, such as `0.0.0.0`, are refused.
 5. The address is always printed, so that a person can still open it by hand.
 
 ```
@@ -66,7 +67,7 @@ The person's laptop is not connected (asleep, or Mail Room is not running there)
 Address: https://example.org/
 ```
 
-While Desk is there but slow, `open` waits 20 seconds for the answer and `give` 90. Then they say that the request still runs, and end with 0.
+While Desk is there but slow, `open` waits 20 seconds for the answer and `give` 90. Then they say that the request still runs, and end with 0. A new sign-in on a port that is forwarded already begins its 10 minutes anew.
 
 ## mailroom give
 
@@ -100,6 +101,7 @@ Ended in the last day:
 Ends with 0 when this side works. Otherwise it ends with 1, and the last line says what does not work and what mends it. A laptop that is away is normal. "Works" means all that the commands need:
 
 - `rsync` is on this computer. Without it: `rsync is missing here, and "mailroom give" needs it. Install it.`
+- What Desk remembers of finished requests can be read. When that file is damaged, Desk puts it aside under another name, says so in its log and begins an empty one: at worst one waiting request is done twice *(not built yet)*.
 - Desk reaches each host. When SSH works and Mail Room is not there, it says so, `Attic has no Mail Room at <path>. Install it there.`, and not that SSH is broken.
 
 ```
