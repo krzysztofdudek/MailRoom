@@ -38,6 +38,8 @@ Each side drops a line that it does not know, so the two may differ by a version
 
 `~/.oma/mail-room/`, or `MAILROOM_HOME`: `config` (`laptop.json`), `data` (requests, answers, what Desk finished), `cache` (sockets of SSH), `program`. Folders 0700, files 0600. That path holds no space, for the sake of SSH and rsync.
 
+Desk answers `shown` with `{"t":"shown","failed":[{"port","text"}]}` *(not built yet)*. A forward lives while something needs it: a sign-in, or that it is shown. Only one for a sign-in is watched and timed.
+
 ## The path says what a file is
 
 The law is `.lawcheck/law.yaml`, with its rules in `.lawcheck/rules/`. The first version lies flat in `src/` and `test/`. It moves into these places before anything is added to it *(not built yet)*. Until then `lawcheck check --full` names each flat file as one with no type, and as soon as a file is moved it has to keep the law.
@@ -72,7 +74,7 @@ Every file under `src/`, `sim/` and `test/` has to have a type (`required`).
 | Port | Is |
 |---|---|
 | `clock` | the time, a pause, waiting until something is so, a new id |
-| `mailbox` | requests, answers, what is shown and the last beat, on Attic |
+| `mailbox` | on Attic: requests, answers, what is shown, the last beat, and the claim of the `listen` that is the newest |
 | `listeners` | who listens on a port of this computer |
 | `pages` | whether a page answers |
 | `network` | Tailscale: is it there, share a port, end that |
@@ -82,6 +84,11 @@ Every file under `src/`, `sim/` and `test/` has to have a type (`required`).
 | `browser` | opens a page for the person |
 | `box` | the folder of the person: put into it, list and read what is for agents |
 | `finished` | which requests Desk has done |
+| `settings` | reads `laptop.json`, or says that there is none |
+| `service` | on Desk: the claim that one service runs, its state for `status`, its lines for whoever reads its log |
+| `programs` | whether a program, such as rsync, is on this computer |
+
+`src/main.ts` hands in what comes from `process`: the home folder, `MAILROOM_HOME`, the system, the arguments. `node:path` is outside too, so the few functions for names and endings stand in the domain. `network` and `browser` get the command they start as an argument: their contracts hand in a small program of the test's own, and no test shares a port or opens a page for real.
 
 ## Rules of the law
 
@@ -117,7 +124,7 @@ One laptop, Desk, and two hosts, Attic and Cellar, in one process, with nothing 
 
 - **Marta** has a browser on Desk, a box, and an account at a made-up sign-in page. When she signs in, the page sends her browser to the return address, on Desk. What answers there is whatever is forwarded to that port: the tool on Attic that waits for it, or nobody.
 - **A tool** on Attic or Cellar starts a sign-in, waits on a port, and is signed in or gives up. **A program** there shows a page on a port.
-- **Moves:** an agent types any `mailroom` command on either host; a tool starts a sign-in; Marta signs in, puts something into `For agents`, looks into the box; Desk sleeps and wakes; a connection breaks and is allowed again; a host restarts; the service of Desk restarts; the clock moves on. A slow operation can be held and released.
+- **Moves:** an agent types any `mailroom` command on either host; a tool starts a sign-in; Marta signs in, puts something into `For agents`, looks into the box; Desk sleeps and wakes; a program on Desk takes a port; Attic has Tailscale, or has it and may not use it, or has none; a connection breaks and is allowed again; a host restarts; the service of Desk restarts; the clock moves on. A slow operation can be held and released.
 - **After each move** it holds: no page opens twice for one request; no forward lives without a cause; a host sees nothing of the other's; nothing of Marta's is gone or written over; each request is answered, waits or has run out.
 - **By hand:** `node sim/main.ts` takes one move per line and says what each one sees. An agent explores with it. It writes a journal, and a journal is played again with `node sim/main.ts play <journal>`.
 

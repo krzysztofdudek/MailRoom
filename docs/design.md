@@ -48,7 +48,7 @@ Address: https://id.example/authorize?redirect_uri=http://localhost:5000/back
 
 1. Only `http` and `https`.
 2. The port to which a sign-in returns is the one in `redirect_uri`, on `localhost`, `127.0.0.1` or `[::1]`, also when it is encoded up to three times. Only a link without any `redirect_uri` is searched for the first such address *(not built yet: today it is searched also when `redirect_uri` leads elsewhere)*.
-3. The port is 1024 or higher, listens on Attic within 5 seconds, and is free on Desk. Desk forwards it to its own loopback, and only then opens the page. The forward ends when the port on Attic stops listening, and after 10 minutes at most.
+3. The port is 1024 or higher, listens on Attic within 5 seconds, and is free on Desk. Desk forwards it to its own loopback, and only then opens the page. The forward ends when the port on Attic stops listening, and after 10 minutes at most. A port that is shown already stays shown: a sign-in uses its forward and neither times nor ends it. When what is shown there answers at another address, the sign-in is refused, with the advice to end that first.
 4. A link that itself points at `localhost` means Attic's. It is never opened against a program of Desk. When it also names a return port, both are forwarded. Other spellings of this computer, such as `0.0.0.0`, are refused.
 5. The address is always printed, so that a person can still open it by hand.
 
@@ -138,7 +138,8 @@ It answers. The link works on the person's laptop, until "mailroom show --off 80
 - `tailscale serve` is tried as this user, then with `sudo` if that asks for no password.
 - The name in the second link is the host's name in the settings of Desk, in small letters, with `-` for all but letters and digits: `My Box` is `my-box.localhost`.
 - A port that is shared for something else already, or taken on Desk, is refused with the advice to pick another one.
-- `mailroom show` alone lists what is shown. What is shown stays so over a cut, a sleep and a restart: Attic remembers it, and Desk forwards it again. While Desk is away, the second link is given all the same, with the words that it works when the laptop is back.
+- The other address is `http`, a name or a number, and a port, with nothing after it. Desk checks it again. `https` is for Tailscale alone.
+- `mailroom show` alone lists what is shown, and beside each port what keeps it from working, such as a port that another program or another host has taken on Desk since. What is shown stays so over a cut, a sleep and a restart: Attic remembers it, and Desk forwards it again. While Desk is away, the second link is given all the same, with the words that it works when the laptop is back. A host that Desk never greeted does not know its name there: it says so and gives no link yet.
 
 ## mailroom take *(not built yet)*
 
@@ -156,7 +157,7 @@ Taken: /home/dev/work/Contract.pdf. The person's copy stays where it was.
 - An empty folder says so, with the path that the agent can tell Marta.
 - A name that is there already in the agent's folder is refused, and nothing is written over.
 - No symbolic link of Desk is followed: one could lead out of the folder.
-- Nothing waits. While Desk is away it ends with 1 and says to run it again when the laptop is back, because the agent needs the file now or not at all.
+- Nothing waits. While Desk is away it ends with 1 and says to run it again when the laptop is back, because the agent needs the file now or not at all. While Desk is there it waits as long as the copying takes. When the connection breaks, or the agent stops it, the request goes and so does what had arrived.
 
 ## Setting it up *(not built yet)*
 
