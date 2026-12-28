@@ -1,6 +1,6 @@
 import { checkAddress } from '../domain/address.ts';
 import { listing } from '../domain/listing.ts';
-import { isId, isPort, plainName } from '../domain/names.ts';
+import { isId, isPort, namedAs, plainName } from '../domain/names.ts';
 import type { Host } from '../domain/settings.ts';
 import { DONE_KEPT } from '../domain/talk.ts';
 import type { Answer, Done, Given } from '../domain/talk.ts';
@@ -94,7 +94,7 @@ export function requests(p: DeskPorts, box: string) {
       const folder = await p.box.forAgents(box, peer.host.name);
       const lying = await p.box.lies(box, peer.host.name);
       if (name === undefined) return { ok: true, text: listing(lying, folder) };
-      const one = lying.find((l) => l.name === name);
+      const one = namedAs(lying, name, (l) => l.name);
       if (!one) return no(`there is no "${name}" in ${folder}. "mailroom take" lists what is there.`);
       if (peer.connection !== from || !data || dropped.has(key)) return;
       const sent = await from.deliver(one.path, data, request.id);

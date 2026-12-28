@@ -146,6 +146,35 @@ test('two takes at once: each gets its own', async () => {
   assert.match(await world.do('release hosts.deliver'), /Taken/);
 });
 
+// The same name to a person: with its accents as one character each, and as letter and accent apart, as a Mac may keep it.
+const composed = 'Zażółć.pdf'.normalize('NFC');
+const decomposed = composed.normalize('NFD');
+
+for (const [laid, typed] of [
+  [decomposed, composed],
+  [composed, decomposed],
+])
+  test(`a name laid ${laid === composed ? 'composed' : 'decomposed'} is taken when typed the other way, and arrives composed`, async () => {
+    const world = await started(`marta puts Attic ${laid}`);
+    assert.ok((await world.do(`Attic$ mailroom take ${typed}`)).includes(`/${composed}. The person's copy`));
+    assert.equal(world.readOn('Attic', composed), `marta:Attic:${laid}`);
+    assert.equal(world.readOn('Attic', decomposed), undefined);
+  });
+
+test('of two names that differ only in their form, the one typed exactly is taken', async () => {
+  for (const typed of [composed, decomposed]) {
+    const world = await started(`marta puts Attic ${composed}`, `marta puts Attic ${decomposed}`);
+    await world.do(`Attic$ mailroom take ${typed}`);
+    assert.equal(world.readOn('Attic', composed), `marta:Attic:${typed}`);
+  }
+});
+
+test('a name that is there composed is refused also when it is typed decomposed', async () => {
+  const world = await started(`marta puts Attic ${decomposed}`, `file Attic ${composed}`);
+  assert.match(await world.do(`Attic$ mailroom take ${decomposed}`), /is there already/);
+  assert.equal(world.readOn('Attic', composed), `Attic:${composed}`);
+});
+
 test('on the laptop take refuses', async () => {
   const world = await started();
   assert.match(await world.do('Desk$ mailroom take'), /^Not taken: this is the person's laptop/);

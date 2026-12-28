@@ -3,7 +3,7 @@ import {
   renameSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { isId } from '../../domain/names.ts';
+import { isId, namedAs } from '../../domain/names.ts';
 import type { Files } from '../../ports/files.ts';
 import { alive, folder, readText, there } from './store.ts';
 
@@ -89,8 +89,10 @@ export function diskFiles(root: string, move: Move = { rename: renameSync, copy:
     },
     waited: async (id) => waited(id),
     async land(id, name) {
-      const item = join(takes, id, 'got', name);
-      if (!there(item)) return 'missing';
+      const got = join(takes, id, 'got');
+      const arrived = there(got) && namedAs(readdirSync(got), name, (one) => one);
+      if (!arrived) return 'missing';
+      const item = join(got, arrived);
       const target = resolve(name);
       if (there(target)) return 'there';
       try {

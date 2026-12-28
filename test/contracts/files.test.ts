@@ -74,6 +74,18 @@ function ofTaking(side: string, make: () => Side) {
       for (const taken of ['a', 'folder']) make().gone(`${cwd}/${name(taken)}`);
     }
   });
+  test(`${side} files: what arrived under a name in another form of Unicode lands under the composed one`, async () => {
+    const { files, file, got, cwd, read, gone } = make();
+    const composed = `mr-taken-${process.pid}-${side}-zó`.normalize('NFC');
+    try {
+      await files.landing('a-00000001');
+      file(`${got('a-00000001')}/${composed.normalize('NFD')}`);
+      assert.deepEqual(await files.land('a-00000001', composed), { path: `${cwd}/${composed}` });
+      assert.equal(read(`${cwd}/${composed}`), 'x');
+    } finally {
+      gone(`${cwd}/${composed}`);
+    }
+  });
 }
 
 contract('simulated', () => {
@@ -134,7 +146,6 @@ ofTaking('real', () => {
     read: (path) => text(path),
   };
 });
-
 test('real files: a copy from another disk that fails leaves nothing in the agent\'s folder', async () => {
   const all = realpathSync(temporary());
   const files = diskFiles(join(all, 'root'), {

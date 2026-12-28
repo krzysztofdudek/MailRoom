@@ -12,6 +12,12 @@ export const plainPath = (path: unknown): path is string => typeof path === 'str
 export const isId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{1,16}-[a-f0-9]{8}$/.test(v);
 export const isPort = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1024 && (v as number) <= 65535;
 
+// A Mac may keep a letter and its accent apart (NFD) where people type them as one character (NFC).
+export const composed = (name: string) => name.normalize('NFC');
+/** The one of these names that was asked for: exactly, or else in another form of Unicode. */
+export const namedAs = <T>(all: T[], name: string, of: (one: T) => string) =>
+  all.find((one) => of(one) === name) ?? all.find((one) => composed(of(one)) === composed(name));
+
 export const extension = (name: string) => /(?<=[^/])\.[^./]*$/.exec(name)?.[0] ?? '';
 
 export const numbered = (name: string, n: number, isFile: boolean) => {

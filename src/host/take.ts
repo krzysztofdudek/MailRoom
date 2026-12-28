@@ -1,4 +1,4 @@
-import { plainName } from '../domain/names.ts';
+import { composed, plainName } from '../domain/names.ts';
 import { AWAY_AFTER } from '../domain/talk.ts';
 import type { Request } from '../domain/talk.ts';
 import { end, heard, onLaptop, refuse, sweep } from './common.ts';
@@ -17,7 +17,9 @@ export async function take(p: HostPorts, asked?: string): Promise<Said> {
   const name = asked?.replace(/\/$/, '');
   if (name !== undefined && !plainName(name))
     return refuse(`Not taken: "${asked}" is no name of something that lies for agents. "mailroom take" lists what does.`);
-  if (name !== undefined && (await p.files.holds(name))) return refuse(there(name));
+  // The laptop is asked for the name as typed, and here it gets the composed one.
+  const own = name === undefined ? undefined : composed(name);
+  if (own !== undefined && (await p.files.holds(own))) return refuse(there(own));
   if (!(await heard(p)).connected)
     return refuse(`Not taken: the person's laptop is not connected (asleep, or Mail Room is not running there). Nothing waits. ${AGAIN}`);
 
@@ -39,9 +41,9 @@ export async function take(p: HostPorts, asked?: string): Promise<Said> {
     await p.mailbox.takeAnswer(id);
     return done(refuse(text));
   }
-  if (said.code || name === undefined) return done(said);
-  const landed = await p.files.land(id, name);
-  if (landed === 'there') return done(refuse(there(name)));
+  if (said.code || own === undefined) return done(said);
+  const landed = await p.files.land(id, own);
+  if (landed === 'there') return done(refuse(there(own)));
   if (landed === 'missing') return done(refuse('Not taken: it did not arrive. Run this again.'));
   if ('problem' in landed) return done(refuse(`Not taken: ${landed.problem}`));
   return done({ code: 0, text: `Taken: ${landed.path}. The person's copy stays where it was.${said.text}` });

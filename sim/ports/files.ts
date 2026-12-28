@@ -1,3 +1,4 @@
+import { namedAs } from '../../src/domain/names.ts';
 import type { Files } from '../../src/ports/files.ts';
 import type { Program } from './clock.ts';
 
@@ -68,8 +69,9 @@ export function simulatedFiles(
     waited: async (id) => !!landings.get(id)?.alive,
     async land(id, name) {
       await program.step('files.land');
-      const item = `${takes}/${id}/got/${name}`;
-      if (!disk.has(item)) return 'missing';
+      const got = `${takes}/${id}/got`;
+      const item = namedAs([...disk.keys()].filter((path) => parentOf(path) === got), `${got}/${name}`, (path) => path);
+      if (!item) return 'missing';
       if (disk.has(full(name))) return 'there';
       for (const one of under(disk, item)) write(disk, `${full(name)}${one.slice(item.length)}`, disk.get(one)!);
       remove(disk, item);

@@ -163,6 +163,7 @@ Taken: /home/dev/work/Contract.pdf. The person's copy stays where it was.
 - An empty folder says so, with the path that the agent can tell Marta.
 - A name that is there already in the agent's folder is refused, and nothing is written over.
 - No symbolic link of Desk is followed: one could lead out of the folder.
+- A name may be typed in another form of Unicode than it lies there in, as a Mac may keep `ó` as a letter and an accent. It is taken all the same, and arrives with each such pair as one character (NFC). When two names differ only in that, the one typed exactly is taken. Names inside a taken folder stay as they are.
 - Nothing waits. While Desk is away it ends with 1 and says to run it again when the laptop is back, because the agent needs the file now or not at all. While Desk is there it waits as long as the copying takes. When the connection breaks, or the agent stops it, the request goes and so does what had arrived, and the laptop stops copying.
 
 ## Setting it up

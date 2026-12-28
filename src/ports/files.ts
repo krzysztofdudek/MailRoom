@@ -20,7 +20,7 @@ export type Files = {
   landing(id: string): Promise<void>;
   /** Whether the program that made the place still runs. */
   waited(id: string): Promise<boolean>;
-  /** Moves what arrived into the agent's folder, and never over anything. */
+  /** Moves what arrived under this name, in any form of Unicode, into the agent's folder under this one, and never over anything. */
   land(id: string, name: string): Promise<{ path: string } | 'there' | 'missing' | { problem: string }>;
   drop(id: string): Promise<void>;
   /** The places whose program has gone. */
