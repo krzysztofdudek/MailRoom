@@ -22,6 +22,19 @@ export function requests(p: DeskPorts, box: string) {
   /** One page at a time, so that two requests cannot both find the same port free. */
   let opening: Promise<unknown> = Promise.resolve();
   let writing: Promise<unknown> = Promise.resolve();
+  let reading: Promise<unknown> = Promise.resolve();
+
+  /** One reader at a time: a second read would replace what has been added since the first. */
+  function record(): Promise<Done> {
+    const next = reading.then(async () => {
+      if (done) return done;
+      const kept = await p.finished.read();
+      if (kept.aside) p.service.log(`What was finished could not be read. It is put aside as ${kept.aside}, and the record begins empty.`);
+      return (done = kept.done);
+    });
+    reading = next.catch(p.service.fault);
+    return next;
+  }
 
   async function unforward(port: number) {
     const held = forwards.get(port);
@@ -138,8 +151,8 @@ export function requests(p: DeskPorts, box: string) {
     };
     const job: Promise<void> = (jobs.get(key) ?? Promise.resolve())
       .then(async () => {
-        done ??= await p.finished.read();
-        let given: Given | undefined = done[key];
+        await record();
+        let given: Given | undefined = done![key];
         if (!given) {
           given = request.kind === 'give' ? await give(peer, from, data, request) : await inTurn(() => open(peer, from, request));
           if (!given) return;

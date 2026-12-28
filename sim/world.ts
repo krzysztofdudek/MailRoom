@@ -31,13 +31,13 @@ file Attic report.pdf            a file appears in the agent's folder    remove 
 link Attic short report.pdf      a symbolic link there
 marta signs-in                   Marta signs in on the newest page of her browser
 look                             Marta's box and browser, and who is signed in
-desk sleeps | wakes              desk takes 5000 | frees 5000            desk browser breaks | works
+desk sleeps | wakes              desk takes 5000 | frees 5000            desk browser breaks | works | desk damages record
 cut Attic | allow Attic          the connection breaks, and may be made again
 restart Attic | restart service
 uninstall Attic | install Attic  Mail Room there                          rsync Attic goes | comes
 clock 10m                        time passes (s, m, h)
 hold <operation> | release <operation>
-  operations: mailbox.post files.offer mailbox.answer hosts.forward browser.open box.stage hosts.fetch box.place finished.write`;
+  operations: mailbox.post files.offer mailbox.answer hosts.forward browser.open box.stage hosts.fetch box.place finished.read finished.write`;
 
 const HOME = '/home/dev';
 const ROOT = `${HOME}/.oma/mail-room`;
@@ -73,7 +73,7 @@ export function openWorld() {
   const hosts = [attic, cellar];
   const screen: Screen = { tabs: [] };
   const kept: Kept = { lines: [], faults: [] };
-  const finished = { done: {} };
+  const finished = { done: {}, damaged: false };
   const settings = { text: SETTINGS as string | undefined };
   const wire: Wire = {
     remote: (ssh) => {
@@ -266,6 +266,7 @@ export function openWorld() {
         else if (one === 'takes') desk.ports.set(Number(two), { by: 'program' });
         else if (one === 'frees') desk.ports.delete(Number(two));
         else if (one === 'browser') screen.broken = two === 'breaks';
+        else if (one === 'damages' && two === 'record') finished.damaged = true;
         else throw new Error(`Desk cannot "${one}"`);
         break;
       case 'cut':

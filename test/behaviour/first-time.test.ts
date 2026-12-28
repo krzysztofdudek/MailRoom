@@ -38,3 +38,19 @@ test('while Desk is there but slow, give says that the request still runs', asyn
   await world.do('Attic$ mailroom give a');
   assert.match(await world.do('clock 91s'), /is connected and has not finished yet.*The request still runs/);
 });
+
+test('a damaged record on Desk is put aside, said once in the log, and every request is answered', async () => {
+  const world = openWorld();
+  await world.ready();
+  await world.do('desk damages record');
+  await world.do('file Attic a');
+  await world.do('hold finished.read');
+  await world.do('Attic$ mailroom give a');
+  await world.reached('finished.read');
+  await world.do('Cellar$ mailroom open https://example.org/');
+  const out = await world.do('release finished.read');
+  assert.match(out, /\nGiven\./);
+  assert.match(out, /\nOpened/);
+  assert.equal(world.requests(), 0);
+  assert.equal(world.log.filter((line) => line.includes('done.json.damaged')).length, 1);
+});

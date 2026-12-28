@@ -14,6 +14,9 @@ export type Ended = Answer & { what: string; at: number };
 export type Given = Answer & { ports?: number[] };
 export type Done = Record<string, Given & { at: number }>;
 
+export const isDone = (v: unknown): v is Done =>
+  !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((e) => typeof e?.text === 'string' && typeof e.at === 'number');
+
 export function readRequest(raw: any): Request | undefined {
   if (!raw || !isId(raw.id)) return;
   if (raw.kind === 'open' || raw.kind === 'give') return raw;
