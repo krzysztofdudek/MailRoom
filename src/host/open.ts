@@ -5,6 +5,8 @@ import type { HostPorts, Said } from './common.ts';
 
 const PORT_PATIENCE = 5000;
 const ANSWER_PATIENCE = 20_000;
+// What xdg-open ends with when it could not open: its callers read the number alone.
+const NOT_OPEN_YET = 4;
 
 export async function hear(p: HostPorts, id: string, patience: number): Promise<Said | undefined> {
   let said: Said | undefined;
@@ -16,7 +18,7 @@ export async function hear(p: HostPorts, id: string, patience: number): Promise<
   return said;
 }
 
-export async function open(p: HostPorts, text: string): Promise<Said> {
+export async function open(p: HostPorts, text: string, forTool = false): Promise<Said> {
   const shown = `Address: ${text}`;
   if (await onLaptop(p)) return refuse(`Not opened: this is the person's laptop, and "mailroom open" is for the hosts. Open the address in a browser here.\n${shown}`);
   const ready = await p.mailbox.prepare();
@@ -41,7 +43,7 @@ export async function open(p: HostPorts, text: string): Promise<Said> {
     ? "The person's laptop is connected but has not answered yet. The request still runs:"
     : "The person's laptop is not connected (asleep, or Mail Room is not running there). The request waits:";
   return {
-    code: 0,
+    code: forTool ? NOT_OPEN_YET : 0,
     text:
       `${why} the page opens by itself if the laptop takes it within 10 minutes, ` +
       `after that it is dropped. Do not run this again for the same address. ` +

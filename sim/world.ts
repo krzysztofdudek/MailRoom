@@ -28,6 +28,7 @@ import type { Kept } from './ports/service.ts';
 import { simulatedSettings } from './ports/settings.ts';
 
 export const MOVES = `Attic$ mailroom <arguments>      an agent types a command (also Cellar$ and Desk$)
+Attic$ mailroom-open <url>       a tool opens a page, as through BROWSER or xdg-open
 tool Attic 5000                  a tool there starts a sign-in that returns to port 5000
 program Attic 8080               a program there listens on a port       stop Attic 8080
 file Attic report.pdf            a file appears in the agent's folder    remove Attic report.pdf
@@ -225,7 +226,7 @@ export function openWorld() {
     const run: Run = { line, done: false, told: false };
     runs.push(run);
     const program = start(host);
-    if (args[0] === 'open' && args[1]) {
+    if ((args[0] === 'open' || args[0] === 'open-for-tool') && args[1]) {
       asked.set(args[1], (asked.get(args[1]) ?? 0) + 1);
       openedAt = calendar.now();
     }
@@ -270,8 +271,9 @@ export function openWorld() {
       if (!found) throw new Error(`there is no computer "${name}"`);
       return found;
     };
-    if (verb?.endsWith('$') && one === 'mailroom') {
-      const run = type(host(verb.slice(0, -1)), words.slice(2), line);
+    if (verb?.endsWith('$') && (one === 'mailroom' || one === 'mailroom-open')) {
+      const args = one === 'mailroom' ? words.slice(2) : ['open-for-tool', ...words.slice(2)];
+      const run = type(host(verb.slice(0, -1)), args, line);
       await settled();
       if (!run.done) return 'still running';
       run.told = true;

@@ -15,6 +15,8 @@ test('a host gets the commands, an agent there hears of it, and off takes them a
   assert.deepEqual(names(join(c.home, '.local', 'bin')), ['mailroom', 'mailroom-open', 'xdg-open']);
   assert.equal(c.run('install/up', ['host']).code, 0);
   assert.equal(c.called(), '');
+  assert.throws(() => c.command('.local/bin/xdg-open', ['https://example.org/']), { status: 4 });
+  assert.match(c.command('.local/bin/mailroom', ['open', 'https://example.org/']), /request waits/);
 
   const heard = c.run('plugin/hooks/mail-room.sh', ['claude', 'SubagentStart']);
   const { hookSpecificOutput } = JSON.parse(heard.out);

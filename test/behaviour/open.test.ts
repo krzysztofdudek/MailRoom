@@ -166,3 +166,24 @@ test('listening for a laptop that is silent, the host rests also when a watched 
   await world.do('clock 30s');
   assert.match(await world.do('look'), /forwarded: nothing/);
 });
+
+test('mailroom-open ends with 0 only when the page is open, so that its caller does not say that a browser is open', async () => {
+  const world = await started();
+  const ended = async (command: string) => [await world.do(`Attic$ ${command}`), world.runs.at(-1)!.code] as const;
+  assert.equal((await ended('mailroom-open https://example.org/a'))[1], 0);
+  assert.equal((await ended('mailroom-open ftp://example.org/'))[1], 1);
+  await world.do('desk sleeps');
+  await world.do('clock 2m');
+  assert.equal((await ended('mailroom open https://example.org/b'))[1], 0);
+  const [said, code] = await ended('mailroom-open https://example.org/c');
+  assert.match(said, /not connected[\s\S]*waits/);
+  assert.equal(code, 4);
+});
+
+test('mailroom-open ends with 4 while Desk is there and has not opened the page yet', async () => {
+  const world = await started();
+  await world.do('hold browser.open');
+  await world.do('Attic$ mailroom-open https://example.org/');
+  assert.match(await world.do('clock 21s'), /still runs/);
+  assert.equal(world.runs.at(-1)!.code, 4);
+});

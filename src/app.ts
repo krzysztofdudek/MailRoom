@@ -66,6 +66,7 @@ async function hook(host: HostPorts, program: string, event: string): Promise<Sa
 export async function command(host: HostPorts, laptop: LaptopPorts, [name, ...args]: string[]): Promise<Said> {
   if (!name || name === 'help' || [name, ...args].some((word) => word === '--help' || word === '-h')) return { code: 0, text: USAGE };
   if (name === 'open' && args.length === 1) return open(host, args[0]);
+  if (name === 'open-for-tool' && args.length === 1) return open(host, args[0], true);
   if (name === 'give' && (args.length === 1 || args.length === 2)) return give(host, args[0], args[1]);
   if (name === 'show' && args.length <= 2) return show(host, args);
   if (name === 'take' && args.length <= 1) return take(host, args[0]);

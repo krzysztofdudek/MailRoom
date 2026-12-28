@@ -38,7 +38,7 @@ Only Desk has them, in `~/.oma/mail-room/config/laptop.json`:
 
 ## mailroom open
 
-`mailroom-open <url>` is the same command in one word, for `BROWSER` and `xdg-open`. It says and does the same, with one difference: it ends with 0 only when the page is open. A request that waits ends with 4, the number of `xdg-open` for "it failed", because the program that called it reads the number alone: it then shows the address to whoever sits there, instead of saying that a browser is open *(not built yet: it ends with 0)*.
+`mailroom-open <url>` is the same command in one word, for `BROWSER` and `xdg-open`. It says and does the same, with one difference: it ends with 0 only when the page is open. A request that waits ends with 4, the number of `xdg-open` for "it failed", because the program that called it reads the number alone: it then shows the address to whoever sits there, instead of saying that a browser is open.
 
 ```
 $ mailroom open 'https://id.example/authorize?redirect_uri=http://localhost:5000/back'

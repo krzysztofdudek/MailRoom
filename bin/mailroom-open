@@ -4,4 +4,4 @@ while [ -L "$self" ]; do
   link=$(readlink "$self")
   case $link in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
 done
-exec "$(dirname "$self")/mailroom" open "$@"
+exec "$(dirname "$self")/mailroom" open-for-tool "$@"
