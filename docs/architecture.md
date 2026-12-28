@@ -29,6 +29,7 @@ mailroom laptop  ── ssh, one per host ──►  mailroom listen
 | Desk | `{"t":"answer","id","ok","text"}` | done or refused, in words for the agent |
 | Attic | the same with `"kind":"show","port","to"`, `"kind":"hide","port"` or `"kind":"take","name"` | forward it, end that, list or send what lies for agents |
 | Attic | `{"t":"shown","ports":[{"port","to"}]}` after each `hello` | all that is to be forwarded from now on |
+| Attic | `{"t":"dropped","id"}` | nobody wants this `take` any more: end the sending of it and answer nothing |
 | Desk | `{"t":"watch","port"}` | tell me when it stops listening |
 | Attic | `{"t":"closed","port"}` | it did |
 

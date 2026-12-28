@@ -13,6 +13,8 @@ export type Connection = {
   fetch(data: string, id: string, into: string): Promise<Fetched>;
   /** Sends a file or a folder to where the request `id` waits for it over there. No link is followed or sent. */
   deliver(path: string, data: string, id: string): Promise<Fetched>;
+  /** Ends a `deliver` of this request that still runs, which then answers 'cut'. */
+  drop(id: string): void;
   close(): void;
 };
 

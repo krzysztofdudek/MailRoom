@@ -73,16 +73,23 @@ export function sshHosts(ssh: string, cache: string, clock: Clock): Hosts {
 
       /** A forward is ended by the same words that made it. */
       const made = new Map<number, string>();
+      const sending = new Map<string, () => void>();
 
-      const copy = async (flags: string[], from: string, to: string): Promise<Fetched> => {
+      const copy = async (flags: string[], from: string, to: string, started?: (end: () => void) => void): Promise<Fetched> => {
+        let dropped = false;
         if (over) return 'cut';
         // The host's name never reaches rsync: it goes through the open connection or not at all.
         const through = `${ssh} -F none -o ControlPath=${control} -o ControlMaster=no -o ProxyCommand=false -o BatchMode=yes -o RemoteCommand=none`;
-        const failed = await new Promise<string | undefined>((done) =>
-          execFile('rsync', [...flags, '-e', through, from, to], { maxBuffer: 1 << 24 }, (error, _, stderr) =>
+        const failed = await new Promise<string | undefined>((done) => {
+          const rsync = execFile('rsync', [...flags, '-e', through, from, to], { maxBuffer: 1 << 24 }, (error, _, stderr) =>
             done(error ? stderr.trim().split('\n')[0] || error.message : undefined),
-          ),
-        );
+          );
+          started?.(() => {
+            dropped = true;
+            rsync.kill();
+          });
+        });
+        if (dropped) return 'cut';
         if (failed === undefined) return 'ok';
         // A connection that died takes a moment to say so.
         await clock.pause(1000);
@@ -109,7 +116,9 @@ export function sshHosts(ssh: string, cache: string, clock: Clock): Hosts {
         },
         fetch: (data, id, into) => copy(['-rtL'], `mailroom:${data}/give/${id}/`, `${into}/`),
         // Without -L and -l, rsync leaves every link where it is.
-        deliver: (path, data, id) => copy(['-rt'], path, `mailroom:${data}/take/${id}/got/`),
+        deliver: (path, data, id) =>
+          copy(['-rt'], path, `mailroom:${data}/take/${id}/got/`, (end) => sending.set(id, end)).finally(() => sending.delete(id)),
+        drop: (id) => sending.get(id)?.(),
         close: () => void child.kill(),
       };
     },

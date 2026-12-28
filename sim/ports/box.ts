@@ -46,6 +46,7 @@ export function simulatedBox(disk: Disk, program: Program): Box {
       return path;
     },
     async lies(box, host) {
+      await program.step('box.lies');
       const folder = `${box}/${host}/For agents`;
       if (disk.get(`${box}/${host}`) !== null || disk.get(folder) !== null) return [];
       const names = under(disk, folder).filter((path) => path !== folder).map((path) => path.slice(folder.length + 1)).filter((rest) => !rest.includes('/'));

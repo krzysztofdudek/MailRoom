@@ -20,6 +20,8 @@ export type DeskPorts = { clock: Clock; browser: Browser; box: Box; finished: Fi
 
 export function requests(p: DeskPorts, box: string) {
   const jobs = new Map<string, Promise<void>>();
+  /** Those of `jobs` whose host does not want them any more. */
+  const dropped = new Set<string>();
   const held = forwards(p);
   let done: Done | undefined;
   let writing: Promise<unknown> = Promise.resolve();
@@ -84,7 +86,7 @@ export function requests(p: DeskPorts, box: string) {
   }
 
   /** The list of what lies for agents, or one of it sent over. */
-  async function lend(peer: Peer, from: Connection, data: string | undefined, request: any): Promise<Answer | undefined> {
+  async function lend(peer: Peer, from: Connection, data: string | undefined, key: string, request: any): Promise<Answer | undefined> {
     const no = (text: string): Answer => ({ ok: false, text: `Not taken: ${text}` });
     const { name } = request;
     if (name !== undefined && !plainName(name)) return no('the laptop does not accept that name.');
@@ -94,7 +96,7 @@ export function requests(p: DeskPorts, box: string) {
       if (name === undefined) return { ok: true, text: listing(lying, folder) };
       const one = lying.find((l) => l.name === name);
       if (!one) return no(`there is no "${name}" in ${folder}. "mailroom take" lists what is there.`);
-      if (peer.connection !== from || !data) return;
+      if (peer.connection !== from || !data || dropped.has(key)) return;
       const sent = await from.deliver(one.path, data, request.id);
       if (sent === 'cut') return;
       if (sent !== 'ok') return no(`${sent.problem} Run this again once that is mended.`);
@@ -144,6 +146,14 @@ export function requests(p: DeskPorts, box: string) {
     if (!from) return Promise.resolve();
     if (message.t === 'closed' && isPort(message.port)) return held.closed(peer, message.port);
     if (message.t === 'shown') return held.shown(peer, from, message.ports).catch(p.service.fault);
+    if (message.t === 'dropped' && isId(message.id)) {
+      const key = `${peer.host.name}/${message.id}`;
+      if (jobs.has(key)) {
+        dropped.add(key);
+        from.drop(message.id);
+      }
+      return Promise.resolve();
+    }
     const request = message.t === 'request' ? message.request : undefined;
     if (!request || !isId(request.id)) return Promise.resolve();
     const key = `${peer.host.name}/${request.id}`;
@@ -154,8 +164,8 @@ export function requests(p: DeskPorts, box: string) {
       .then(async () => {
         if (request.kind === 'take') {
           // Wanted now or not at all, and doing it again changes nothing: it is not remembered.
-          const lent = await lend(peer, from, data, request);
-          if (lent && peer.connection === from) from.send({ t: 'answer', id: request.id, ...lent });
+          const lent = await lend(peer, from, data, key, request);
+          if (lent && peer.connection === from && !dropped.has(key)) from.send({ t: 'answer', id: request.id, ...lent });
           return;
         }
         await record();
@@ -183,7 +193,9 @@ export function requests(p: DeskPorts, box: string) {
       })
       .catch(p.service.fault)
       .finally(() => {
-        if (jobs.get(key) === job) jobs.delete(key);
+        if (jobs.get(key) !== job) return;
+        jobs.delete(key);
+        dropped.delete(key);
       });
     jobs.set(key, job);
     return job;

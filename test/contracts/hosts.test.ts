@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { makePace } from '../../sim/pace.ts';
@@ -94,6 +95,26 @@ contract('simulated', async () => {
   };
 });
 
+test('simulated hosts: a delivery that is dropped ends at once, and the rest does not arrive', async () => {
+  const pace = makePace();
+  const calendar = makeCalendar(pace, 0);
+  const disk: Disk = new Map();
+  const there: Disk = new Map();
+  const remote: Remote = { disk: there, offers: new Map(), down: () => undefined, listen: () => () => {} };
+  const hosts = simulatedHosts({ remote: () => remote, disk, ports: new Map(), open: new Map(), stir: calendar.stir }, calendar.start({ offset: 0, asleep: false }));
+  const connection = hosts.open({ name: 'Attic', ssh: 'attic', command: 'mailroom' }, { message: () => {}, gone: () => {} });
+  write(disk, '/box/folder/a', 'a');
+  write(disk, '/box/folder/b', 'b');
+  write(there, '/data/take/a-00000001', null);
+  pace.hold('hosts.deliver');
+  const sent = connection.deliver('/box/folder', '/data', 'a-00000001');
+  await pace.reached('hosts.deliver');
+  connection.drop('a-00000001');
+  assert.equal(await sent, 'cut');
+  pace.release('hosts.deliver');
+  assert.equal(there.has('/data/take/a-00000001/got/folder/b'), false);
+});
+
 let server: Awaited<ReturnType<typeof sshServer>> | undefined;
 after(() => server?.close());
 
@@ -131,10 +152,19 @@ contract(
   sshd ? undefined : 'sshd is not installed on this computer',
 );
 
-test('real hosts: asks a living connection to forward and fetch without reading a config again', async () => {
+test('real hosts: asks a living connection without reading a config again, and ends the programs of a dropped delivery', async () => {
   const folder = temporary();
   const calls = join(folder, 'calls');
-  const ssh = put(join(folder, 'ssh'), `#!/bin/sh\necho "$*" >> '${calls}'\ncase "$*" in *' -O '*) exit 0 ;; *mailroom*' listen') exec cat ;; *) exit 1 ;; esac\n`, 0o755);
+  // Whatever holds this socket open still runs.
+  const began = Promise.withResolvers<void>();
+  const ended = Promise.withResolvers<void>();
+  const watcher = createServer((socket) => {
+    socket.once('data', () => began.resolve()).on('close', () => ended.resolve());
+  });
+  await new Promise<void>((done) => watcher.listen(0, '127.0.0.1', done));
+  const { port } = watcher.address() as { port: number };
+  const stalls = `*'/data/take/'*) exec 3<>/dev/tcp/127.0.0.1/${port}; echo >&3; exec cat >/dev/null ;;`;
+  const ssh = put(join(folder, 'ssh'), `#!/bin/bash\necho "$*" >> '${calls}'\ncase "$*" in *' -O '*) exit 0 ;; *mailroom*' listen') exec cat ;; ${stalls} *) exit 1 ;; esac\n`, 0o755);
   // The copy fails here, and the adapter would give a dying connection a moment to say so.
   const hosts = sshHosts(ssh, join(temporary(), 'c'), { ...systemClock(), pause: async () => {} });
   await hosts.unusable([]);
@@ -144,8 +174,13 @@ test('real hosts: asks a living connection to forward and fetch without reading 
   await connection.forward(47_113, '172.17.0.2:8080');
   await connection.cancel(47_113);
   await connection.fetch('/data', 'a-00000001', temporary());
-  await connection.deliver('/box/For agents/a b', '/data', 'a-00000002');
+  const sending = connection.deliver(put(join(folder, 'a b'), 'hello'), '/data', 'a-00000002');
+  await began.promise;
+  connection.drop('a-00000002');
+  assert.equal(await sending, 'cut');
+  await ended.promise;
   connection.close();
+  watcher.close();
   const later = text(calls)!.split('\n').filter((line) => line && !line.includes('ControlMaster=yes'));
   assert.ok(later.length >= 5, later.join('\n'));
   // No link of Desk is followed or sent: neither -L nor -l.

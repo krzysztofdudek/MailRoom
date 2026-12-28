@@ -46,7 +46,7 @@ restart Attic | restart service
 uninstall Attic | install Attic  Mail Room there                          rsync Attic goes | comes
 clock 10m                        time passes (s, m, h)
 hold <operation> | release <operation>
-  operations: mailbox.post files.offer mailbox.answer hosts.forward browser.open box.stage hosts.fetch box.place finished.read finished.write mailbox.show pages.answers network.shared network.share hosts.deliver files.land`;
+  operations: mailbox.post files.offer mailbox.answer hosts.forward browser.open box.stage hosts.fetch box.place finished.read finished.write box.lies mailbox.show pages.answers network.shared network.share hosts.deliver files.land`;
 
 const HOME = '/home/dev';
 const ROOT = `${HOME}/.oma/mail-room`;

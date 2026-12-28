@@ -109,6 +109,28 @@ test('a take that the agent stops goes, and so does what had arrived', async () 
   assert.match(await world.do('Attic$ mailroom take folder'), /^Taken/);
 });
 
+test('a take that the agent stops ends the sending on the laptop, which answers nothing', async () => {
+  const world = await started('marta puts Attic folder/a', 'marta puts Attic folder/b', 'hold hosts.deliver', 'Attic$ mailroom take folder');
+  await world.reached('hosts.deliver');
+  await world.play(['interrupt Attic', 'clock 20s']);
+  assert.match(await world.do('Desk$ mailroom status'), /^Attic: connected$/m);
+  const crossed = world.said.map(({ from, message }) => `${from} ${message.t}`);
+  assert.equal(crossed.filter((line) => line === 'host dropped').length, 1);
+  assert.ok(!crossed.includes('laptop answer'));
+});
+
+test('a take that is stopped before the laptop began to send is not sent', async () => {
+  const world = await started('marta puts Attic a', 'hold box.lies', 'hold hosts.deliver', 'Attic$ mailroom take a');
+  await world.reached('box.lies');
+  await world.play(['interrupt Attic', 'clock 20s', 'release box.lies']);
+  assert.match(await world.do('Desk$ mailroom status'), /^Attic: connected$/m);
+});
+
+test('a take that ends by itself is not called dropped', async () => {
+  const world = await started('marta puts Attic a', 'Attic$ mailroom take a', 'clock 1m');
+  assert.ok(!world.said.some(({ message }) => message.t === 'dropped'));
+});
+
 test('a take that was stopped while Desk slept is not copied when Desk is back', async () => {
   const world = await started('marta puts Attic a', 'hold mailbox.post', 'Attic$ mailroom take a');
   await world.reached('mailbox.post');

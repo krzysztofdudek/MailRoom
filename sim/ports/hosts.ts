@@ -35,6 +35,7 @@ export function simulatedHosts(wire: Wire, program: Program): Hosts {
       let over = false;
       let kill = () => {};
       const forwarded = new Set<number>();
+      const sending = new Map<string, () => void>();
       const line = pipe((from, message) => wire.heard?.(host.name, from, message));
       const gone = (why: Gone) => {
         if (over) return;
@@ -105,13 +106,16 @@ export function simulatedHosts(wire: Wire, program: Program): Hosts {
           // Half of it arrives before the rest.
           const half = Math.ceil(items.length / 2);
           send(items.slice(0, half));
-          await program.step('hosts.deliver');
-          if (over) return 'cut';
+          const dropped = new Promise<boolean>((done) => sending.set(id, () => done(true)));
+          const ended = await Promise.race([program.step('hosts.deliver').then(() => false), dropped]);
+          sending.delete(id);
+          if (ended || over) return 'cut';
           if (!remote.disk.has(place)) return { problem: 'rsync could not copy all of it (the place is gone).' };
           send(items.slice(half));
           wire.stir();
           return 'ok';
         },
+        drop: (id) => sending.get(id)?.(),
         close: () => queueMicrotask(() => gone({ problem: 'the connection ended', absent: false })),
       };
       return connection;

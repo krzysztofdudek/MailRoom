@@ -36,6 +36,8 @@ export async function listen(p: HostPorts, line: Line): Promise<void> {
     if (request?.kind === 'take')
       await end(p, id, request, { ok: false, text: 'Not taken: the connection to the person\'s laptop broke. Run this again when the laptop is back.' });
   const sent = new Set<string>();
+  /** Takes sent and not answered. One that no longer waits here is still wanted by nobody over there. */
+  const owed = new Set<string>();
   const watched = new Set<number>();
   let heard = p.clock.now();
   let greeted = false;
@@ -62,6 +64,7 @@ export async function listen(p: HostPorts, line: Line): Promise<void> {
           );
         if (message.t === 'watch' && isPort(message.port)) watched.add(message.port);
         if (message.t === 'answer' && isId(message.id) && typeof message.text === 'string') {
+          owed.delete(message.id);
           const request = (await p.mailbox.waiting()).find((w) => w.id === message.id)?.request;
           if (request?.kind === 'show') {
             if (message.ok === true) await p.mailbox.refused((await p.mailbox.refusals()).filter((f) => f.port !== request.port));
@@ -82,6 +85,10 @@ export async function listen(p: HostPorts, line: Line): Promise<void> {
   line.send({ t: 'ready', data: ready.data });
 
   const here = () => greeted && p.clock.now() - heard <= AWAY_AFTER;
+  const unwanted = async () => {
+    const waiting = await p.mailbox.waiting();
+    return [...owed].filter((id) => !waiting.some((w) => w.id === id));
+  };
   const news = async () => {
     if (over || !(await newest()) || p.clock.now() - heard > 3 * AWAY_AFTER) return true;
     for (const { request } of await p.mailbox.waiting()) {
@@ -89,6 +96,7 @@ export async function listen(p: HostPorts, line: Line): Promise<void> {
       if (here() && !sent.has(request.id)) return true;
       if (request.kind === 'take' && !(await p.files.waited(request.id))) return true;
     }
+    if (here() && (await unwanted()).length) return true;
     // Only when it can be told: `closed` goes to a laptop that is heard, and waking for more would never end.
     if (here()) for (const port of watched) if (!(await p.listeners.listening(port))) return true;
     return false;
@@ -105,7 +113,12 @@ export async function listen(p: HostPorts, line: Line): Promise<void> {
           continue;
         }
         sent.add(id);
+        if (request.kind === 'take') owed.add(id);
         line.send({ t: 'request', request });
+      }
+      for (const id of await unwanted()) {
+        owed.delete(id);
+        line.send({ t: 'dropped', id });
       }
       for (const port of watched) {
         if (await p.listeners.listening(port)) continue;
