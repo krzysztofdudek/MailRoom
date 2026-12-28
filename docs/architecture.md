@@ -102,10 +102,15 @@ Every file under `src/`, `sim/` and `test/` has to have a type (`required`).
 | `app-does-not-know-the-simulator` | all of `src/` | code that asks whether it is simulated runs one way in tests and another way for people |
 | `tests-never-wait` | `behaviour-test`, `contract`, `whole-test` | a pause is too long on one computer and too short on another |
 | `tests-start-nothing` | `behaviour-test` | it runs in one process, because started programs make a suite slow and flaky |
-| `invented-only` | the simulator but `pace`, the tests, `driver`, `saved-world` | this repository is public, and a world must not reach anybody. Addresses are those reserved for examples, this computer, or `example.ts.net`; the simulator reads no environment |
+| `invented-only` | the simulator but `pace`, the tests, `driver`, `saved-world` | this repository is public, and a world must not reach anybody. Addresses are those reserved for examples, this computer and all addresses, or `example.ts.net`; the simulator reads no environment |
 | `document-names-the-law` | `law-and-document` | a type or rule that this document does not name has no written reason |
 
-The exceptions stand in `.lawcheck/rules/lib/allowed.mjs`, each with its reason. A new one is a change of the law. One is there: `172.17.0.2`, the address of a container that the design shows.
+The exceptions stand in `.lawcheck/rules/lib/allowed.mjs`, each with its reason. A new one is a change of the law. Two are there:
+
+- `172.17.0.2`, the address of a container that the design shows;
+- the real pause of the port `clock`, as in `pause(1)`, in `test/contracts/clock.test.ts` alone, because it is the one place that proves that a pause ends. All else that `tests-never-wait` refuses is refused there too.
+
+`invented-only` also lets through every spelling of this computer and of all addresses: `127.0.0.0/8`, `0.0.0.0/8`, `[::1]`, `[::]` and their IPv4-mapped forms, such as `[::ffff:127.0.0.1]`. None of them names somebody else's computer, so a world or a test reaches nobody with them.
 
 What the law cannot see:
 

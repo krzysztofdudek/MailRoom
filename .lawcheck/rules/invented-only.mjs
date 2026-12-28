@@ -1,9 +1,15 @@
 import { KNOWN_PLACES } from './lib/allowed.mjs';
 import { TYPES } from './lib/project.mjs';
 
-// Reserved for examples: the names below, 192.0.2.*, 198.51.100.*, 203.0.113.* and +1 XXX 555 01XX. www.w3.org names a format, not a place.
+// Reserved for examples: the names below, this computer and all addresses in every spelling, 192.0.2.*, 198.51.100.*, 203.0.113.* and +1 XXX 555 01XX. www.w3.org names a format, not a place.
 const NAMES = /(^|\.)(example\.(com|net|org)|example\.ts\.net|example|test|invalid|localhost)$|^www\.w3\.org$/i;
-const NUMBERS = /^(127\.0\.0\.1|0\.0\.0\.0|\[::1\]|192\.0\.2\.\d+|198\.51\.100\.\d+|203\.0\.113\.\d+)$/;
+const NUMBERS = /^(192\.0\.2\.\d+|198\.51\.100\.\d+|203\.0\.113\.\d+)$/;
+/** 127.0.0.0/8, 0.0.0.0/8, [::1], [::] and the IPv4-mapped forms, as `URL` writes each of their spellings. */
+const HERE = /^((127|0)(\.\d+){3}|\[::1?\]|\[::ffff:(7f[\da-f]{2}|[\da-f]{1,2}):[\da-f]{1,4}\])$/;
+const isHere = (place) => {
+  const url = `http://${place}`;
+  return URL.canParse(url) && HERE.test(new URL(url).hostname);
+};
 const PICTURE = /\.(png|jpe?g|webp|gif|svg)$/i;
 const PATTERNS = [
   /\b[a-z][a-z\d+.-]*:\/\/(?:[^\s'"`/@]*@)?(\[[^\]]+\]|[\w.-]+)/gi,
@@ -19,7 +25,7 @@ export function check({ files: [file] }) {
   const out = [];
   file.lines.forEach((text, index) => {
     const say = (what) => out.push({ line: index + 1, message: `${what} could be real; use this machine, or what is reserved for examples, such as example.com and +1 202 555 0143` });
-    for (const pattern of PATTERNS) for (const [whole, place] of text.matchAll(pattern)) if (!NAMES.test(place) && !NUMBERS.test(place) && !PICTURE.test(whole) && !KNOWN_PLACES[place]?.trim()) say(whole);
+    for (const pattern of PATTERNS) for (const [whole, place] of text.matchAll(pattern)) if (!NAMES.test(place) && !NUMBERS.test(place) && !isHere(place) && !PICTURE.test(whole) && !KNOWN_PLACES[place]?.trim()) say(whole);
     for (const [number] of text.matchAll(PHONE)) if (!/^\+1\d{3}55501\d\d$/.test(number.replace(/[ ()-]/g, ''))) say(number);
     if (!TYPES.tests.includes(file.type) && ENVIRONMENT.test(text)) out.push({ line: index + 1, message: 'reads the environment of this machine, where the real keys and addresses are; take the value as an argument' });
   });
