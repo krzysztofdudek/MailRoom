@@ -39,46 +39,62 @@ Each side drops a line that it does not know, so the two may differ by a version
 
 ## The path says what a file is
 
-The first version lies flat in `src/`. It moves into these places before anything is added to it *(not built yet)*.
+The law is `.lawcheck/law.yaml`, with its rules in `.lawcheck/rules/`. The first version lies flat in `src/` and `test/`. It moves into these places before anything is added to it *(not built yet)*. Until then `lawcheck check --full` names each flat file as one with no type, and as soon as a file is moved it has to keep the law.
+
+Every file under `src/`, `sim/` and `test/` has to have a type (`required`).
 
 | Type | Path | What it is | May use |
 |---|---|---|---|
-| `domain` | `src/domain/` | what Mail Room knows: which address may be opened, plain names, settings, the lines of the talk, how old is too old. Pure | domain |
-| `port` | `src/ports/<port>.ts` | one thing that is outside, as a type in the words of Mail Room | domain |
-| `use-case` | `src/host/`, `src/laptop/` | what one side does: a command of the agent, the listening, a request on Desk, the connections. Gives back a result or a refusal in words | domain, port, use-case |
-| `adapter` | `src/adapters/<port>/` | the real side of one port | domain, port, adapter |
-| `composition` | `src/app.ts` | `makeHost(ports)` and `makeLaptop(ports)`. The program and the world both call them | domain, port, use-case |
-| `program` | `src/main.ts` | reads the command line and hands in the real sides. `bin/` finds Node for it | domain, composition, adapter |
-| `world` | `sim/` | the simulated sides in `sim/ports/<port>.ts`, the world, its moves | domain, port, composition, world |
-| `behaviour-test` | `test/behaviour/` | both halves in a world, in one process | domain, world |
-| `contract` | `test/contracts/<port>.test.ts` | what a port promises, run on both of its sides | domain, port, adapter, world |
-| `whole-test` | `test/smoke/` | the shipped program from outside, a few runs | whole-test |
+| `domain` | `src/domain/` | what Mail Room knows: which address may be opened, plain names, settings, the lines of the talk, how old is too old. Pure | `domain` |
+| `port` | `src/ports/<port>.ts` | one thing that is outside, as a type in the words of Mail Room | `domain`, `port` |
+| `host` | `src/host/` | what the side on Attic does: a command of the agent, the listening. Gives back a result or a refusal in words | `domain`, `port`, `host` |
+| `laptop` | `src/laptop/` | what the side on Desk does: a request, the connections. The same way | `domain`, `port`, `laptop` |
+| `adapter` | `src/adapters/<port>/`, but `clock` | the real side of one port | `domain`, `port`, `adapter` |
+| `adapter-of-time-and-chance` | `src/adapters/clock/` | the only code that asks the machine for the time, a pause or a new id | `domain`, `port`, itself |
+| `composition` | `src/app.ts` | `makeHost(ports)` and `makeLaptop(ports)`. The program and the world both call them | `domain`, `port`, `host`, `laptop` |
+| `program` | `src/main.ts` | reads the command line and hands in the real sides | `domain`, `composition`, `adapter`, `adapter-of-time-and-chance` |
+| `simulated-side` | `sim/ports/<port>.ts` | the simulated side of one port | `domain`, `port`, `simulated-side`, `pace` |
+| `pace` | `sim/pace.ts` | how long a simulated operation takes, and holding one. The only timer of the simulator | nothing |
+| `world` | `sim/`, the rest | the made-up computers and people, their moves, the journal | `domain`, `port`, `composition`, `simulated-side`, `pace`, `world` |
+| `simulator-program` | `sim/main.ts` | moves a world by hand, plays a journal | `domain`, `world` |
+| `behaviour-test` | `test/behaviour/**/*.test.ts` | both halves in a world, in one process | `domain`, `world`, `saved-world` |
+| `contract` | `test/contracts/<port>.test.ts` | what a port promises, run on both of its sides | `domain`, `port`, `simulated-side`, `pace`, `adapter`, `adapter-of-time-and-chance`, `saved-world`, `driver` |
+| `whole-test` | `test/smoke/**/*.test.ts` | the shipped program from outside, a few runs | `whole-test`, `driver`, `saved-world` |
+| `driver` | `test/driver/` | drives a program or a server from outside; may look again and again for what nobody announces | `driver` |
+| `saved-world` | `test/saved-worlds/*.json` | data as a released version saved it, never edited | nothing |
+| `test-tool` | `test/*.mjs` | runs the tests and measures them | not restricted |
+| `law-code` | `.lawcheck/rules/` | the rules of the law | not restricted |
+| `law-and-document` | `.lawcheck/law.yaml`, this file | the law and the document that names it | not restricted |
 
-`src/host/` and `src/laptop/` do not use each other. What both need is in the domain.
-
-| Port | Is |
-|---|---|
-| `clock` | the time, a pause, waiting until something is so, a new id |
-| `mailbox` | requests, answers, what is shown and the last beat, on Attic |
-| `listeners` | who listens on a port of this computer |
-| `pages` | whether a page answers |
-| `network` | Tailscale: is it there, share a port, end that |
-| `files` | what an agent gives, and the place where a taken thing goes |
-| `line` | the lines of the talk, as Attic sees them |
-| `hosts` | Desk's connections: open one, its lines, that it ended, forward a port, fetch and send files |
-| `browser` | opens a page for the person |
-| `box` | the folder of the person: put into it, list and read what is for agents |
-| `finished` | which requests Desk has done |
+`src/host/` and `src/laptop/` do not use each other: they run on two computers and meet only in the lines of the talk. What both need is in the domain.
 
 ## Rules of the law
 
-| Rule | Why |
-|---|---|
-| `nothing-from-outside` in `domain`, `port`, `use-case`, `composition` and `world` | what reaches a file, the network or `process` cannot run in a world |
-| `time-and-chance-through-ports` everywhere but in `src/adapters/clock/` and `program` | sleep, 10 minutes and 40 seconds are the heart of Mail Room, and a test has to move them |
-| `port-has-two-sides` for each port: an adapter, a simulated side and a contract that names both | otherwise the world behaves as we wish and not as SSH does |
-| `tests-never-wait` in all tests | a pause is too long on one computer and too short on another |
-| `invented-only` in `sim/` and `test/` | this repository is public, and a world must not reach anybody |
+| Rule | In | Why |
+|---|---|---|
+| `nothing-from-outside` | `domain`, `port`, `host`, `laptop`, `composition`, `simulated-side`, `pace`, `world` | what reaches a file, the network, a package or `process` cannot run in a world, so it could only be tried slowly on a real computer |
+| `time-and-chance-through-ports` | `domain`, `port`, `host`, `laptop`, `composition`, `adapter`, `program`, `simulated-side`, `world` | a sleep, the 10 minutes of a sign-in and the 40 seconds of a silent laptop are the heart of Mail Room, and a test has to move them |
+| `refusals-are-returned` | `domain`, `host`, `laptop` | a refusal is an answer in words for an agent, so every exception in a run is a fault. Only `fault(…)` of `src/domain/fault.ts` is thrown |
+| `faults-reach-the-door` | `domain`, `host`, `laptop`, `adapter`, `adapter-of-time-and-chance`, `composition` | a fault that somebody swallows looks like an answer, and a damaged request or settings file read as an empty one is then lost. A `catch` throws again or says in a comment why any failure is fine there |
+| `port-has-two-sides` | `port`, `adapter`, `contract` | each port has a real side, a simulated side and a contract that runs on both, otherwise the world behaves as we wish and not as SSH does |
+| `app-does-not-know-the-simulator` | all of `src/` | code that asks whether it is simulated runs one way in tests and another way for people |
+| `tests-never-wait` | `behaviour-test`, `contract`, `whole-test` | a pause is too long on one computer and too short on another |
+| `tests-start-nothing` | `behaviour-test` | it runs in one process, because started programs make a suite slow and flaky |
+| `invented-only` | the simulator but `pace`, the tests, `driver`, `saved-world` | this repository is public, and a world must not reach anybody. Addresses are those reserved for examples, this computer, or `example.ts.net`; the simulator reads no environment |
+| `document-names-the-law` | `law-and-document` | a type or rule that this document does not name has no written reason |
+
+The exceptions stand in `.lawcheck/rules/lib/allowed.mjs`, each a decision of the owner. One is there: `172.17.0.2`, the address of a container that the design shows.
+
+What the law cannot see:
+
+- what a program does that is reached in an unusual way, such as a computed property of a global, or a timer behind another name. The rules catch the usual spellings;
+- a shell in an argument of `ssh` or `rsync`, and whether what Attic sends is checked on Desk;
+- `bin/`, which has no type;
+- that a simulated side has each method of its port, and that a contract tests all the port promises;
+- that nothing opens twice, nothing of Marta's is written over and a host sees only its own: the world holds these;
+- whether an invented name is the name of a real person or computer, and addresses written without a scheme or in another ending;
+- that a `catch` with a comment is right, and that a throw outside `domain`, `host` and `laptop` is no refusal;
+- that `document-names-the-law` misses a type or rule gone from the law, and a changed path.
 
 ## The world *(not built yet)*
 

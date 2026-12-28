@@ -1,0 +1,129 @@
+lawcheck: 0.1.0
+
+# A file with no type here stands in no known place, so it is an error (untyped-file).
+required: ["src/**", "sim/**", "test/**"]
+
+rules:
+  nothing-from-outside:
+    why: What reaches a file, the network or process cannot run in a world, so it could only be tried slowly on a real computer (docs/architecture.md).
+  time-and-chance-through-ports:
+    why: A sleep, the 10 minutes of a sign-in and the 40 seconds of a silent laptop are the heart of Mail Room, and a test has to move them (docs/architecture.md).
+  refusals-are-returned:
+    why: A refusal is an answer in words for an agent, so every exception in a run is a fault (docs/architecture.md).
+  faults-reach-the-door:
+    why: A fault that somebody swallows looks like an answer, and a damaged request or settings file read as an empty one is then lost (docs/architecture.md).
+  port-has-two-sides:
+    why: Without one contract run on both sides the world behaves as we wish and not as SSH does (docs/architecture.md).
+  app-does-not-know-the-simulator:
+    why: Code that asks whether it is simulated runs one way in tests and another way for people (docs/architecture.md).
+  tests-never-wait:
+    why: A pause is too long on one computer and too short on another; wait for an event, move the clock or hold the operation (docs/architecture.md).
+  tests-start-nothing:
+    why: A test of behaviour runs in one process, because started programs make a suite slow and flaky (docs/architecture.md).
+  invented-only:
+    why: This repository is public, and a world must not reach anybody (docs/architecture.md).
+  document-names-the-law:
+    why: A type or rule that the document does not name has no written reason, and nobody can judge a change of it (docs/architecture.md).
+
+types:
+  # What ships. src/host/ and src/laptop/ do not use each other.
+  domain:
+    about: What Mail Room knows. Pure.
+    paths: ["src/domain/**"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, refusals-are-returned, faults-reach-the-door, app-does-not-know-the-simulator]
+    may_use: [domain]
+  port:
+    about: One thing that is outside, as a type in the words of Mail Room. One port per file.
+    paths: ["src/ports/*.ts"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, port-has-two-sides, app-does-not-know-the-simulator]
+    may_use: [domain, port]
+  host:
+    about: What the side of the agent does. Takes its ports as arguments and gives back a result or a refusal in words.
+    paths: ["src/host/**"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, refusals-are-returned, faults-reach-the-door, app-does-not-know-the-simulator]
+    may_use: [domain, port, host]
+  laptop:
+    about: What the side of the person does. Takes its ports as arguments and gives back a result or a refusal in words.
+    paths: ["src/laptop/**"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, refusals-are-returned, faults-reach-the-door, app-does-not-know-the-simulator]
+    may_use: [domain, port, laptop]
+  adapter:
+    about: The real side of the port its folder is named after.
+    paths: ["src/adapters/*/**", "!src/adapters/clock/**"]
+    rules: [port-has-two-sides, time-and-chance-through-ports, faults-reach-the-door, app-does-not-know-the-simulator]
+    may_use: [domain, port, adapter]
+  adapter-of-time-and-chance:
+    about: The only code that asks the machine for the time, a pause or a new id.
+    paths: ["src/adapters/clock/**"]
+    rules: [faults-reach-the-door, app-does-not-know-the-simulator]
+    may_use: [domain, port, adapter-of-time-and-chance]
+  composition:
+    about: Puts each side together from ports it is given. The program and the world share it.
+    paths: ["src/app.ts"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, faults-reach-the-door, app-does-not-know-the-simulator]
+    may_use: [domain, port, host, laptop]
+  program:
+    about: The program that ships. The only place that hands real adapters to the composition.
+    paths: ["src/main.ts"]
+    rules: [time-and-chance-through-ports, app-does-not-know-the-simulator]
+    may_use: [domain, composition, adapter, adapter-of-time-and-chance]
+
+  # The simulator. Nothing above may use it.
+  simulated-side:
+    about: The simulated side of the port its file is named after.
+    paths: ["sim/ports/*.ts"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, invented-only]
+    may_use: [domain, port, simulated-side, pace]
+  pace:
+    about: How long an operation takes in the simulator, and holding one. The only file of the simulator with a timer.
+    paths: ["sim/pace.ts"]
+    rules: [nothing-from-outside]
+    may_use: []
+  world:
+    about: The made-up computers and people, their moves, the journal and what holds after each move.
+    paths: ["sim/**/*.ts", "!sim/ports/**", "!sim/{pace,main}.ts"]
+    rules: [nothing-from-outside, time-and-chance-through-ports, invented-only]
+    may_use: [domain, port, composition, simulated-side, pace, world]
+  simulator-program:
+    about: Lets a person or an agent move a world by hand, and plays a journal again.
+    paths: ["sim/main.ts"]
+    rules: [invented-only]
+    may_use: [domain, world]
+
+  # The tests.
+  behaviour-test:
+    about: Both halves in a world, in this process, with nothing real.
+    paths: ["test/behaviour/**/*.test.ts"]
+    rules: [tests-never-wait, tests-start-nothing, invented-only]
+    may_use: [domain, world, saved-world]
+  contract:
+    about: What a port promises, as one suite that runs on its simulated side and on its real side.
+    paths: ["test/contracts/*.test.ts"]
+    rules: [port-has-two-sides, tests-never-wait, invented-only]
+    may_use: [domain, port, simulated-side, pace, adapter, adapter-of-time-and-chance, saved-world, driver]
+  whole-test:
+    about: A few runs of the shipped program, from outside.
+    paths: ["test/smoke/**/*.test.ts"]
+    rules: [tests-never-wait, invented-only]
+    may_use: [whole-test, driver, saved-world]
+  driver:
+    about: Drives the shipped program or a server from outside. The one place of the tests that may look again and again for what nobody announces.
+    paths: ["test/driver/**"]
+    rules: [invented-only]
+    may_use: [driver]
+  saved-world:
+    about: Data as a released version saved it. Never edited afterwards.
+    paths: ["test/saved-worlds/*.json"]
+    rules: [invented-only]
+  test-tool:
+    about: Runs the tests and measures them.
+    paths: ["test/*.mjs"]
+
+  # The law itself.
+  law-code:
+    about: The rules of this law and their helpers.
+    paths: [".lawcheck/rules/**"]
+  law-and-document:
+    about: The law and the document that names it.
+    paths: [".lawcheck/law.yaml", "docs/architecture.md"]
+    rules: [document-names-the-law]
