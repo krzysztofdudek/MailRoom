@@ -57,7 +57,8 @@ export async function listen(p: HostPorts, line: Line): Promise<void> {
       if (!request || (request.kind === 'open' && p.clock.now() - request.created > OPEN_LASTS)) return true;
       if (here() && !sent.has(request.id)) return true;
     }
-    for (const port of watched) if (!(await p.listeners.listening(port))) return true;
+    // Only when it can be told: `closed` goes to a laptop that is heard, and waking for more would never end.
+    if (here()) for (const port of watched) if (!(await p.listeners.listening(port))) return true;
     return false;
   };
 

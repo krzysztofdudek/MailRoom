@@ -154,3 +154,15 @@ test('a port that Desk lost to a program while the connection was broken is said
   await world.do('release browser.open');
   assert.match(await world.do('Attic$ mailroom status'), /was opened[^\n]*port 5000 is already in use/);
 });
+
+test('listening for a laptop that is silent, the host rests also when a watched port has stopped', async () => {
+  const world = await started();
+  await world.do('tool Attic 5000');
+  await world.do('desk sleeps');
+  await world.do('clock 50s');
+  await world.do('stop Attic 5000');
+  await world.do('clock 10s');
+  await world.do('desk wakes');
+  await world.do('clock 30s');
+  assert.match(await world.do('look'), /forwarded: nothing/);
+});

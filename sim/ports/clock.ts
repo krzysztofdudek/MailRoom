@@ -49,6 +49,8 @@ export function makeCalendar(pace: Pace, start: number) {
 
   const clock = (program: Program): Clock => {
     const mine = () => now + program.computer.offset;
+    /** How often in a row a wait was over at once: a loop that does this without end takes a whole core. */
+    let restless = 0;
     const after = (ms: number, run: () => void) => {
       const timer = { at: now + ms, program, run };
       timers.add(timer);
@@ -59,7 +61,11 @@ export function makeCalendar(pace: Pace, start: number) {
       after,
       pause: (ms) => new Promise((done) => void after(ms, done)),
       async wait(condition, until) {
-        if (await condition()) return true;
+        if (await condition()) {
+          if (++restless > 1000) throw new Error('a program never rests: what it waits for is so, again and again');
+          return true;
+        }
+        restless = 0;
         if (mine() >= until) return false;
         return new Promise((end) => void waiters.add({ until: until - program.computer.offset, program, condition, end }));
       },
