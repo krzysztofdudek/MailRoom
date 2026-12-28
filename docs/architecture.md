@@ -16,15 +16,15 @@ mailroom laptop  ── ssh, one per host ──►  mailroom listen
 - **stdin and stdout carry the talk,** because some virtual machines refuse `ssh -R` with a Unix socket. Forwards that are added to a living connection worked on all that were tried.
 - **A request is a file.** It outlives a sleeping Desk, a cut and a restart with no more machinery.
 - **Everything that Attic sends is untrusted on Desk.** A line has a largest length, and an unknown one is dropped. Address, port and name are checked again, and go to other programs as one argument, never through a shell. The path for rsync holds only plain characters, because a remote shell may read it.
-- **Only Mail Room's own forwards.** Marta's SSH config may name forwards for a host. The connection is opened with `ClearAllForwardings`. Every later call on it, `-O forward`, `-O cancel` and the `ssh` of rsync, takes `-F none` and the socket, because it would otherwise read that config again and add or end her forwards *(not built yet)*.
-- **An address may hold a one-time code.** It leaves the disk of Attic with the answer, or with the next command of Mail Room after its 10 minutes *(only `status` and `listen` do so yet)*, and never comes into a file or a log of Desk.
+- **Only Mail Room's own forwards.** Marta's SSH config may name forwards for a host. The connection is opened with `ClearAllForwardings`. Every later call on it, `-O forward`, `-O cancel` and the `ssh` of rsync, takes `-F none` and the socket, because it would otherwise read that config again and add or end her forwards.
+- **An address may hold a one-time code.** It leaves the disk of Attic with the answer, or with the next command of Mail Room after its 10 minutes, and never comes into a file or a log of Desk.
 
 ## The talk
 
 | From | Line | Means |
 |---|---|---|
 | Attic | `{"t":"ready","data":<path>}` | I listen, and my requests lie there |
-| Desk | `{"t":"hello","name"}` *(the name: not built yet)*, then `{"t":"beat"}` every 15 s | I am here, and you are called so in my settings. After 40 s without one, Desk counts as away |
+| Desk | `{"t":"hello","name"}`, then `{"t":"beat"}` every 15 s | I am here, and you are called so in my settings. After 40 s without one, Desk counts as away |
 | Attic | `{"t":"request","request":{"id","created","kind":"open","url"}}` or `{…"kind":"give","name"}` | do this |
 | Desk | `{"t":"answer","id","ok","text"}` | done or refused, in words for the agent |
 | Attic | the same with `"kind":"show","port","to"`, `"kind":"hide","port"` or `"kind":"take","name"` *(not built yet)* | forward it, end that, list or send what lies for agents |
@@ -42,7 +42,7 @@ Desk answers `shown` with `{"t":"shown","failed":[{"port","text"}]}` *(not built
 
 ## The path says what a file is
 
-The law is `.lawcheck/law.yaml`, with its rules in `.lawcheck/rules/`. The first version lies flat in `src/` and `test/`. It moves into these places before anything is added to it *(not built yet)*. Until then `lawcheck check --full` names each flat file as one with no type, and as soon as a file is moved it has to keep the law.
+The law is `.lawcheck/law.yaml`, with its rules in `.lawcheck/rules/`.
 
 Every file under `src/`, `sim/` and `test/` has to have a type (`required`).
 
@@ -123,13 +123,13 @@ What the law cannot see:
 - that a `catch` with a comment is right, and that a throw outside `domain`, `host` and `laptop` is no refusal;
 - that `document-names-the-law` misses a type or rule gone from the law, and a changed path.
 
-## The world *(not built yet)*
+## The world
 
 One laptop, Desk, and two hosts, Attic and Cellar, in one process, with nothing real behind them. The code of Mail Room in it is the real one.
 
 - **Marta** has a browser on Desk, a box, and an account at a made-up sign-in page. When she signs in, the page sends her browser to the return address, on Desk. What answers there is whatever is forwarded to that port: the tool on Attic that waits for it, or nobody.
 - **A tool** on Attic or Cellar starts a sign-in, waits on a port, and is signed in or gives up. **A program** there shows a page on a port.
-- **Moves:** an agent types any `mailroom` command on either host; a tool starts a sign-in; Marta signs in, puts something into `For agents`, looks into the box; Desk sleeps and wakes; a program on Desk takes a port; Attic has Tailscale, or has it and may not use it, or has none; a connection breaks and is allowed again; a host restarts; the service of Desk restarts; the clock moves on. A slow operation can be held and released.
+- **Moves:** an agent types any `mailroom` command on either host; a tool starts a sign-in; Marta signs in, puts something into `For agents`, looks into the box; Desk sleeps and wakes; a program on Desk takes a port; Attic has Tailscale, or has it and may not use it, or has none; a connection breaks and is allowed again; a host restarts; the service of Desk restarts; the clock moves on. A slow operation can be held and released. The moves of Tailscale and of `For agents` come with `show` and `take` *(not built yet)*.
 - **After each move** it holds: no page opens twice for one request; no forward lives without a cause; a host sees nothing of the other's; nothing of Marta's is gone or written over; each request is answered, waits or has run out.
 - **By hand:** `node sim/main.ts` takes one move per line and says what each one sees. An agent explores with it. It writes a journal, and a journal is played again with `node sim/main.ts play <journal>`.
 

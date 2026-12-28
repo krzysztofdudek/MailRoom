@@ -55,7 +55,7 @@ export async function serve(p: LaptopPorts): Promise<{ refused: string } | { nam
           link.problem = '';
           link.absent = undefined;
           link.wait = 1000;
-          connection.send({ t: 'hello' });
+          connection.send({ t: 'hello', name: link.host.name });
           p.service.log(`${link.host.name}: connected`);
           report();
         } else void desk.take(link, message).then(report);

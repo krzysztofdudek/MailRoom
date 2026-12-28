@@ -7,8 +7,9 @@ const LOOPBACK = String.raw`(?:127\.0\.0\.1|localhost|\[::1\])`;
 export function returnPort(link: string): number | undefined {
   let s = link;
   for (let i = 0; i < 3; i++) s = s.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-  const found =
-    new RegExp(`redirect_uri=https?://${LOOPBACK}:(\\d+)`).exec(s) ?? new RegExp(`https?://${LOOPBACK}:(\\d+)`).exec(s);
+  // A link that says where it returns to is taken at its word.
+  const before = s.includes('redirect_uri=') ? 'redirect_uri=' : '';
+  const found = new RegExp(`${before}https?://${LOOPBACK}:(\\d+)`).exec(s);
   return found ? Number(found[1]) : undefined;
 }
 

@@ -1,7 +1,7 @@
 import { numbered } from '../../src/domain/names.ts';
 import type { Box } from '../../src/ports/box.ts';
 import type { Program } from './clock.ts';
-import { parentOf, remove, under, write } from './files.ts';
+import { remove, under, write } from './files.ts';
 import type { Disk } from './files.ts';
 
 const STAGING = '.mailroom-incoming-';
@@ -11,7 +11,7 @@ export function simulatedBox(disk: Disk, program: Program): Box {
   return {
     async stage(box) {
       await program.step('box.stage');
-      const staging = `${parentOf(box)}/${STAGING}${program.id}-${++stages}`;
+      const staging = `${box}/${STAGING}${program.id}-${++stages}`;
       write(disk, staging, null);
       return staging;
     },
@@ -43,7 +43,7 @@ export function simulatedBox(disk: Disk, program: Program): Box {
       remove(disk, staging);
     },
     async clean(box) {
-      for (const path of [...disk.keys()]) if (path.startsWith(`${parentOf(box)}/${STAGING}`)) disk.delete(path);
+      for (const path of [...disk.keys()]) if (path.startsWith(`${box}/${STAGING}`)) disk.delete(path);
     },
   };
 }

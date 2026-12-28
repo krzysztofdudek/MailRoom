@@ -67,8 +67,9 @@ export function sshHosts(ssh: string, cache: string, clock: Clock): Hosts {
       };
       child.on('close', (code) => gone(code)).on('error', (e) => gone(null, e.message));
 
+      // `-F none`: a config read again would add or end the forwards that the person named there.
       const onControl = (operation: string, spec: string) =>
-        run(ssh, ['-o', `ControlPath=${control}`, '-o', 'BatchMode=yes', '-O', operation, '-L', spec, '--', host.ssh]);
+        run(ssh, ['-F', 'none', '-o', `ControlPath=${control}`, '-o', 'BatchMode=yes', '-O', operation, '-L', spec, '--', host.ssh]);
 
       return {
         send(message) {
@@ -86,7 +87,7 @@ export function sshHosts(ssh: string, cache: string, clock: Clock): Hosts {
         async fetch(data, id, into) {
           if (over) return 'cut';
           // The host's name never reaches rsync: it goes through the open connection or not at all.
-          const through = `${ssh} -o ControlPath=${control} -o ControlMaster=no -o ProxyCommand=false -o BatchMode=yes -o RemoteCommand=none`;
+          const through = `${ssh} -F none -o ControlPath=${control} -o ControlMaster=no -o ProxyCommand=false -o BatchMode=yes -o RemoteCommand=none`;
           const failed = await new Promise<string | undefined>((done) =>
             execFile('rsync', ['-rtL', '-e', through, `mailroom:${data}/give/${id}/`, `${into}/`], { maxBuffer: 1 << 24 }, (error, _, stderr) =>
               done(error ? stderr.trim().split('\n')[0] || error.message : undefined),

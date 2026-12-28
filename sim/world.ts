@@ -201,7 +201,7 @@ export function openWorld() {
   }
 
   const listing = () =>
-    [...desk.disk.keys()].filter((path) => path.startsWith(`${BOX}/`) && typeof desk.disk.get(path) === 'string').sort();
+    [...desk.disk.keys()].filter((path) => path.startsWith(`${BOX}/`) && !path.startsWith(`${BOX}/.`) && typeof desk.disk.get(path) === 'string').sort();
 
   function look() {
     return [
@@ -374,6 +374,7 @@ export function openWorld() {
     onDesk: (folder: string) => under(desk.disk, folder).slice(1).map((path) => path.slice(folder.length + 1)),
     read: (path: string) => desk.disk.get(path),
     readOn: (name: 'Attic', path: string) => hosts[0].disk.get(follow(hosts[0].disk, `${HOME}/${path}`) ?? ''),
+    waiting: () => hosts.flatMap((h) => [...h.mail.requests.values()].map((r) => (r === 'damaged' ? r : r.kind === 'open' ? r.url : r.name))),
     requests: () => hosts.map((h) => h.mail.requests.size).reduce((a, b) => a + b, 0),
   };
 }

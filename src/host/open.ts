@@ -1,6 +1,6 @@
 import { checkAddress } from '../domain/address.ts';
 import type { Request } from '../domain/talk.ts';
-import { heard, refuse } from './common.ts';
+import { heard, onLaptop, refuse, sweep } from './common.ts';
 import type { HostPorts, Said } from './common.ts';
 
 const PORT_PATIENCE = 5000;
@@ -18,8 +18,10 @@ export async function hear(p: HostPorts, id: string, patience: number): Promise<
 
 export async function open(p: HostPorts, text: string): Promise<Said> {
   const shown = `Address: ${text}`;
+  if (await onLaptop(p)) return refuse(`Not opened: this is the person's laptop, and "mailroom open" is for the hosts. Open the address in a browser here.\n${shown}`);
   const ready = await p.mailbox.prepare();
   if ('refused' in ready) return refuse(`Not opened. ${ready.refused}\n${shown}`);
+  await sweep(p);
   const address = checkAddress(text);
   if ('refused' in address) return refuse(`Not opened. ${address.refused}\n${shown}`);
 

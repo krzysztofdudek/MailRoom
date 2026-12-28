@@ -33,6 +33,7 @@ async function status(host: HostPorts, laptop: LaptopPorts): Promise<Said> {
     const problem = await hostStatus(host, said);
     if (problem) problems.push(problem);
   }
+  if (!(await host.programs.has('rsync'))) problems.push('rsync is missing here, and "mailroom give" needs it. Install it.');
   return { code: problems.length ? 1 : 0, text: [...said, ...problems].join('\n') };
 }
 

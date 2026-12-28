@@ -1,5 +1,5 @@
-import { chmodSync, cpSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { chmodSync, cpSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { numbered } from '../../domain/names.ts';
 import type { Box } from '../../ports/box.ts';
 import { there } from '../files/store.ts';
@@ -43,7 +43,7 @@ export function folderBox(): Box {
   return {
     async stage(box) {
       mkdirSync(box, { recursive: true });
-      const staging = mkdtempSync(join(dirname(realpathSync(box)), STAGING));
+      const staging = mkdtempSync(join(box, STAGING));
       open.add(staging);
       return staging;
     },
@@ -67,8 +67,7 @@ export function folderBox(): Box {
     discard: async (staging) => discard(staging),
     async clean(box) {
       if (!there(box)) return;
-      const beside = dirname(realpathSync(box));
-      for (const name of readdirSync(beside)) if (name.startsWith(STAGING) && !open.has(join(beside, name))) discard(join(beside, name));
+      for (const name of readdirSync(box)) if (name.startsWith(STAGING) && !open.has(join(box, name))) discard(join(box, name));
     },
   };
 }

@@ -34,7 +34,7 @@ Only Desk has them, in `~/.oma/mail-room/config/laptop.json`:
 {"hosts": [{"name": "Attic", "ssh": "attic"}], "box": "~/Box"}
 ```
 
-`ssh` is one word, the destination as Marta would type it after `ssh`. A port or a key stands in her SSH config. `name` is the name of the folder in the box. A host may have a `command`, when Mail Room lies somewhere else there. The service reads its settings when it starts. A computer with this file is the laptop, and so is every Mac *(not built yet: today the folder is enough)*. There `open`, `give`, `show` and `take` refuse, because they are for the hosts *(not built yet)*.
+`ssh` is one word, the destination as Marta would type it after `ssh`. A port or a key stands in her SSH config. `name` is the name of the folder in the box. A host may have a `command`, when Mail Room lies somewhere else there. The service reads its settings when it starts. A computer with this file is the laptop, and so is every Mac. There `open`, `give`, `show` and `take` refuse, because they are for the hosts.
 
 ## mailroom open
 
@@ -47,7 +47,7 @@ Address: https://id.example/authorize?redirect_uri=http://localhost:5000/back
 ```
 
 1. Only `http` and `https`.
-2. The port to which a sign-in returns is the one in `redirect_uri`, on `localhost`, `127.0.0.1` or `[::1]`, also when it is encoded up to three times. Only a link without any `redirect_uri` is searched for the first such address *(not built yet: today it is searched also when `redirect_uri` leads elsewhere)*.
+2. The port to which a sign-in returns is the one in `redirect_uri`, on `localhost`, `127.0.0.1` or `[::1]`, also when it is encoded up to three times. Only a link without any `redirect_uri` is searched for the first such address.
 3. The port is 1024 or higher, listens on Attic within 5 seconds, and is free on Desk. Desk forwards it to its own loopback, and only then opens the page. The forward ends when the port on Attic stops listening, and after 10 minutes at most. A port that is shown already stays shown: a sign-in uses its forward and neither times nor ends it. When what is shown there answers at another address, the sign-in is refused, with the advice to end that first.
 4. A link that itself points at `localhost` means Attic's. It is never opened against a program of Desk. When it also names a return port, both are forwarded. Other spellings of this computer, such as `0.0.0.0`, are refused.
 5. The address is always printed, so that a person can still open it by hand.
@@ -75,14 +75,14 @@ $ mailroom give report.pdf 'Report for Marta.pdf'
 Given. It is on the person's laptop at /home/you/Box/Attic/Report for Marta.pdf
 ```
 
-- Desk fetches it over the living connection into a hidden folder in the box, on the same disk *(not built yet: today beside it)*, then moves it. Marta never sees half a file.
+- Desk fetches it over the living connection into a hidden folder in the box, on the same disk, then moves it. Marta never sees half a file.
 - A name that is there already gets a number: `Report for Marta-2.pdf`.
 - The name is one plain name: no slash, no leading dot, not `For agents`. Desk checks it again.
 - What a symbolic link points at is copied. No link arrives on Desk.
-- A name without an ending gets the one of the file, so that Desk knows which program opens it *(not built yet)*.
+- A name without an ending gets the one of the file, so that Desk knows which program opens it.
 - While Desk is away it waits without limit. What is copied is the file as it is then, so the answer asks the agent to leave it where it is. When it is gone by then, the request ends with that answer.
 
-## How a request that waited ended *(not built yet)*
+## How a request that waited ended
 
 The command has long ended when Desk comes back. So its last words are where to look: `"mailroom status" shows how it ended`. For a day, `mailroom status` on Attic lists each request that ended after its command did: given, with the path that it got; opened; refused, with the reason; or run out of time. It lists them however often it is asked, because several agents work on Attic. Of an address it shows the computer in it and nothing more.
 
@@ -97,7 +97,7 @@ Ended in the last day:
 
 ## mailroom status
 
-Ends with 0 when this side works. Otherwise it ends with 1, and the last line says what does not work and what mends it. A laptop that is away is normal. "Works" means all that the commands need *(rsync and a missing program: not built yet)*:
+Ends with 0 when this side works. Otherwise it ends with 1, and the last line says what does not work and what mends it. A laptop that is away is normal. "Works" means all that the commands need:
 
 - `rsync` is on this computer. Without it: `rsync is missing here, and "mailroom give" needs it. Install it.`
 - Desk reaches each host. When SSH works and Mail Room is not there, it says so, `Attic has no Mail Room at <path>. Install it there.`, and not that SSH is broken.

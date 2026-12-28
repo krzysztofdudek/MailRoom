@@ -107,3 +107,20 @@ contract(
   },
   sshd ? undefined : 'sshd is not installed on this computer',
 );
+
+test('real hosts: asks a living connection to forward and fetch without reading a config again', async () => {
+  const folder = temporary();
+  const calls = join(folder, 'calls');
+  const ssh = put(join(folder, 'ssh'), `#!/bin/sh\necho "$*" >> '${calls}'\ncase "$*" in *' -O '*) exit 0 ;; *mailroom*' listen') exec cat ;; *) exit 1 ;; esac\n`, 0o755);
+  // The copy fails here, and the adapter would give a dying connection a moment to say so.
+  const hosts = sshHosts(ssh, join(temporary(), 'c'), { ...systemClock(), pause: async () => {} });
+  await hosts.unusable([]);
+  const connection = hosts.open({ name: 'Attic', ssh: 'attic', command: 'mailroom' }, { message: () => {}, gone: () => {} });
+  await connection.forward(47_113);
+  await connection.cancel(47_113);
+  await connection.fetch('/data', 'a-00000001', temporary());
+  connection.close();
+  const later = text(calls)!.split('\n').filter((line) => line && !line.includes('ControlMaster=yes'));
+  assert.ok(later.length >= 5, later.join('\n'));
+  for (const line of later) assert.match(line, /(^| )-F none /, line);
+});

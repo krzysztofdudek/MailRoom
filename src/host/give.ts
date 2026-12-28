@@ -1,17 +1,23 @@
-import { insideOf, plainName, plainPath } from '../domain/names.ts';
-import { heard, refuse } from './common.ts';
+import { extension, insideOf, plainName, plainPath } from '../domain/names.ts';
+import { heard, onLaptop, refuse, sweep } from './common.ts';
 import type { HostPorts, Said } from './common.ts';
 import { hear } from './open.ts';
 
 const PATIENCE = 90_000;
+/** A dot followed by something with a letter in it, so that "Report v1.2" has no ending. */
+const ENDING = /^\.(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{1,10}$/;
 
 export async function give(p: HostPorts, path: string, asked?: string): Promise<Said> {
+  if (await onLaptop(p)) return refuse(`Not given: this is the person's laptop, and "mailroom give" is for the hosts. Copy the file here.`);
   const ready = await p.mailbox.prepare();
   if ('refused' in ready) return refuse(`Not given. ${ready.refused}`);
+  await sweep(p);
   const found = await p.files.find(path);
   if (found === 'missing') return refuse(`Not given: ${path} does not exist or cannot be read. Check the path.`);
   if (found === 'neither') return refuse(`Not given: ${path} is not a file or a folder.`);
-  const name = asked ?? found.name;
+  let name = asked ?? found.name;
+  const own = extension(found.name);
+  if (asked !== undefined && found.isFile && ENDING.test(own) && !ENDING.test(extension(name))) name += own;
   if (!plainName(name))
     return refuse(
       `Not given: "${name}" cannot be the name on the laptop. Add another one: mailroom give <path> <name>, ` +
