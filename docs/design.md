@@ -37,7 +37,7 @@ Desk sends a beat every 15 seconds. When Attic has heard none for 40, Desk count
 ## give and take
 
 - `give <path> [name]`: Desk fetches it with rsync over the same connection into a new folder beside the box, then moves it to `~/Box/Attic/<name>`. A name that is there already gets a number; nothing of the person is written over. The name is one plain name: no slash, no leading dot, not `For agents`. Waits without limit.
-- `take [name]`: Desk sends what lies in `~/Box/Attic/For agents/`, with no name all of it, and follows no symbolic link. A host sees no other folder.
+- `take [name]`: Desk sends the named thing from `~/Box/Attic/For agents/`, and follows no symbolic link. With no name it lists what lies there. A host sees no other folder.
 
 ## show
 
