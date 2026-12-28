@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
+import { fault } from '../../domain/fault.ts';
 import type { Listeners } from '../../ports/listeners.ts';
+import { readText } from '../files/store.ts';
 
 const reachable = /^(0{8}|[0-9A-F]{6}7F|0{32}|0{24}01000000|0{16}FFFF0000[0-9A-F]{6}7F)$/;
 
@@ -31,16 +32,12 @@ const bindable = (host: string, port: number) =>
     server.listen({ host, port, exclusive: true }, () => server.close(() => done(true)));
   });
 
-export const procListeners = (): Listeners => ({
+export const procListeners = (tables = ['/proc/net/tcp', '/proc/net/tcp6']): Listeners => ({
   async listening(port) {
-    return ['/proc/net/tcp', '/proc/net/tcp6'].some((file) => {
-      try {
-        return listeningIn(readFileSync(file, 'utf8'), port);
-      } catch {
-        // A computer without this table, or without IPv6: nothing is known to listen there.
-        return false;
-      }
-    });
+    // Without IPv6 there is no second table. With neither, "no" would be a guess.
+    const read = tables.map(readText).filter((table) => table !== undefined);
+    if (!read.length) throw fault(`cannot tell whether port ${port} is listened on: ${tables[0]} is not there, and only Linux has it`);
+    return read.some((table) => listeningIn(table, port));
   },
   async free(port) {
     for (const host of ['127.0.0.1', '::1']) {

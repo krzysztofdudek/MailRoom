@@ -25,6 +25,7 @@ const PROGRAMS_MOST = { 'test/contracts/browser.test.ts': 2, 'test/contracts/hos
 /** Tests that may be skipped, as 'the name of the test': 'why, and who allowed it'. */
 const noSshd = 'where sshd is not installed there is no server to run the real side of hosts against, and no computer has to install one only for the tests';
 const MAY_SKIP = {
+  'real listeners: a port is listened on while a program has it': 'only a host asks who listens, and the hosts are Linux, where alone this runs',
   'real hosts: lines both ways, a forward, a fetch, and the end of the connection': noSshd,
   'real hosts: says when SSH works and Mail Room is not there': noSshd,
 };
