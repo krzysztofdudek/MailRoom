@@ -1,0 +1,14 @@
+{
+  "name": "mail-room-marketplace",
+  "description": "Mail Room: a bridge from the computers your agents work on to your laptop.",
+  "owner": {
+    "name": "Mail Room"
+  },
+  "plugins": [
+    {
+      "name": "mail-room",
+      "source": "./plugin",
+      "description": "Tells an agent, when its conversation starts, that the person sits at another computer, and how Mail Room reaches it. Its skill says which command to use when. It says nothing on the laptop and where Mail Room is not installed."
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "mail-room",
+  "version": "0.1.0",
+  "description": "Tells an agent, when its conversation starts, that the person sits at another computer, and how Mail Room reaches it. Its skill says which command to use when. It says nothing on the laptop and where Mail Room is not installed.",
+  "author": {
+    "name": "Mail Room"
+  },
+  "license": "MIT",
+  "hooks": "hooks/copilot.json"
+}

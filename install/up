@@ -1,0 +1,165 @@
+#!/bin/sh
+# install/up host|laptop [folder for the commands, ~/.local/bin] - installs Mail Room, or brings the newer version
+# (docs/design.md, "Setting it up").
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/common.sh"
+umask 077
+
+side=${1:-}
+case $side in host | laptop) ;; *) refuse 'Say which side this computer is: install/up host, or install/up laptop.' ;; esac
+case $system in
+  Linux) ;;
+  Darwin) [ "$side" = laptop ] || refuse 'A Mac is always the laptop side: run install/up laptop. Nothing was changed.' ;;
+  *) refuse "Mail Room runs on Linux and on a Mac, not on $system. Nothing was changed." ;;
+esac
+
+# The places bin/mailroom looks in.
+node=
+for found in "$(command -v node || true)" "$HOME/.local/bin/node" /usr/local/bin/node /opt/homebrew/bin/node /usr/bin/node \
+  "$HOME/.volta/bin/node" "$HOME/.local/share/fnm/aliases/default/bin/node" "$HOME"/.nvm/versions/node/v2[4-9]*/bin/node; do
+  [ -x "$found" ] || continue
+  case $("$found" --version 2>/dev/null) in
+    v2[4-9].* | v[3-9][0-9].*) node=$("$found" -p 'process.execPath') && break ;;
+  esac
+done
+[ -n "$node" ] || refuse 'Mail Room needs Node 24 or newer, and none was found. Nothing was changed.'
+
+bin=${2:-$HOME/.local/bin}
+case $bin in /*) ;; *) bin=$PWD/$bin ;; esac
+for name in mailroom mailroom-open; do
+  if foreign "$bin/$name"; then refuse "$bin/$name is there and Mail Room did not make it. Nothing was changed."; fi
+done
+if [ -e "$program" ] && [ ! -f "$program/.mail-room" ]; then
+  refuse "$program is there and Mail Room did not make it. Nothing was changed."
+fi
+
+# An xdg-open of somebody else is left in charge.
+opener=
+if [ "$side" = host ]; then
+  other=$(command -v xdg-open || true)
+  if { [ -z "$other" ] || ours "$other"; } && ! foreign "$bin/xdg-open"; then opener=yes; fi
+fi
+
+settings=$oma/config/laptop.json
+service=
+if [ "$side" = laptop ]; then
+  if foreign "$unit"; then refuse "$unit is there and Mail Room did not make it. Nothing was changed."; fi
+  if [ -e "$settings" ]; then
+    service=yes
+    if [ "$system" = Linux ]; then
+      systemctl --user show-environment >/dev/null 2>&1 || refuse 'Mail Room needs systemd for the user, and "systemctl --user" does not answer. Nothing was changed.'
+    fi
+  fi
+fi
+
+mkdir -p "$bin" "$oma/config" "$oma/data"
+bin=$(cd "$bin" && pwd)
+chmod 700 "$oma"
+rm -rf "$program.new"
+mkdir "$program.new"
+cp -R "$here/../bin" "$here/../src" "$here/../package.json" "$program.new/"
+say "$mark: $bin" >"$program.new/.mail-room"
+old=$(installed_in)
+if [ -n "$old" ]; then drop_commands "$old"; fi
+rm -rf "$program"
+mv "$program.new" "$program"
+
+# for a shell, for a unit of systemd and for XML
+sh_quoted() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+unit_quoted() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/%/%%/g; s/\$/$$/g')"; }
+xml() { printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
+
+command_of() {
+  {
+    say '#!/bin/sh'
+    say "# $mark"
+    say "exec $(sh_quoted "$program/bin/$2") \"\$@\""
+  } >"$bin/$1.new"
+  chmod 755 "$bin/$1.new"
+  mv "$bin/$1.new" "$bin/$1"
+}
+command_of mailroom mailroom
+command_of mailroom-open mailroom-open
+if [ -n "$opener" ]; then command_of xdg-open mailroom-open; fi
+say "Mail Room is in $program, and its commands are in $bin."
+
+if [ "$side" = host ]; then
+  drop_service
+  say 'For tools that ask BROWSER and not xdg-open, put this line into the profile of your shell: export BROWSER=mailroom-open'
+  exec "$bin/mailroom" status
+fi
+
+if [ -z "$service" ]; then
+  say "There are no settings yet, so the service is not set up. Write $settings like this, and run install/up laptop again:"
+  say '{"hosts": [{"name": "Attic", "ssh": "attic"}], "box": "~/Box"}'
+  exit 1
+fi
+
+# The service has no environment of a terminal.
+path=
+for tool in ssh rsync open xdg-open; do
+  found=$(command -v "$tool" || true)
+  case $found in /*) if ! ours "$found"; then path=$path$(dirname "$found"):; fi ;; esac
+done
+path=$path/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+entry=$program/src/main.ts
+mkdir -p "$(dirname "$unit")"
+if [ "$system" = Darwin ]; then
+  cat >"$unit" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- $mark -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$label</string>
+  <key>ProgramArguments</key><array>
+    <string>$(xml "$node")</string><string>$(xml "$entry")</string><string>laptop</string>
+  </array>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>$(xml "$path")</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>$(xml "$oma/data/service.log")</string>
+  <key>StandardErrorPath</key><string>$(xml "$oma/data/service.log")</string>
+</dict></plist>
+PLIST
+  domain=gui/$(id -u)
+  launchctl bootout "$domain/$label" >/dev/null 2>&1 || true
+  # the one that was taken out may need a moment to be gone
+  tries=0
+  until launchctl bootstrap "$domain" "$unit" >/dev/null 2>&1; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 10 ] || refuse "launchd did not take $unit."
+    sleep 1
+  done
+else
+  cat >"$unit" <<UNIT
+# $mark
+[Unit]
+Description=Mail Room: the bridge from this laptop to its hosts
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=$(unit_quoted "$node") $(unit_quoted "$entry") laptop
+Environment=$(unit_quoted "PATH=$path")
+Restart=always
+RestartSec=5
+KillMode=process
+
+[Install]
+WantedBy=graphical-session.target
+UNIT
+  systemctl --user daemon-reload
+  systemctl --user enable mail-room.service >/dev/null 2>&1
+  systemctl --user restart mail-room.service
+fi
+
+# A service that has just started needs a moment to reach its hosts.
+tries=0
+while [ "$tries" -lt "${MAILROOM_WAIT:-20}" ]; do
+  now=$("$bin/mailroom" status 2>&1 || true)
+  case $now in *'is not running'* | *'still connecting'*) ;; *) break ;; esac
+  tries=$((tries + 1))
+  sleep 1
+done
+exec "$bin/mailroom" status

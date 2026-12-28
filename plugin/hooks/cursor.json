@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "sh ./hooks/mail-room.sh cursor SessionStart",
+        "timeout": 10
+      }
+    ]
+  }
+}

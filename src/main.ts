@@ -50,6 +50,6 @@ if (args[0] === 'listen' && args.length === 1) {
   console.log(`Mail Room is running for ${running.names.join(', ')}. Stop it with Ctrl-C.`);
 } else {
   const { code, text } = await command(host, laptop, args);
-  (code ? process.stderr : process.stdout).write(`${text}\n`);
+  if (text) (code ? process.stderr : process.stdout).write(`${text}\n`);
   process.exitCode = code;
 }

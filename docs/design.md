@@ -164,14 +164,14 @@ Taken: /home/dev/work/Contract.pdf. The person's copy stays where it was.
 - No symbolic link of Desk is followed: one could lead out of the folder.
 - Nothing waits. While Desk is away it ends with 1 and says to run it again when the laptop is back, because the agent needs the file now or not at all. While Desk is there it waits as long as the copying takes. When the connection breaks, or the agent stops it, the request goes and so does what had arrived.
 
-## Setting it up *(not built yet)*
+## Setting it up
 
 From a clone, on the computer it is for. A tool that sets up computers does the same by itself.
 
 | Where | Command | Does |
 |---|---|---|
 | Attic | `install/up host` | puts the program into `~/.oma/mail-room/program` and the commands `mailroom` and `mailroom-open` into `~/.local/bin`, or into the folder that follows. Where no `xdg-open` is found, it makes one that is `mailroom-open` |
-| Desk | `install/up laptop` | the same without `xdg-open`, and a service of the user: launchd on a Mac, a systemd user unit on Linux. Without settings it writes none: it says what to write and ends with 1 |
+| Desk | `install/up laptop` | the same without `xdg-open`, and a service of the user: launchd on a Mac, a systemd user unit on Linux. Without settings it writes none and sets up no service: it says what to write and ends with 1 |
 | both | `install/off` | takes off what `up` made. Settings, the box and what waits stay |
 
 - Run again, it brings the newer version. What somebody else put in one of these places is never written over: it says so and changes nothing. It asks nothing and needs no administrator.
@@ -181,13 +181,14 @@ From a clone, on the computer it is for. A tool that sets up computers does the 
 - For tools that ask `BROWSER` and not `xdg-open`, `up host` prints the line to put into the shell's profile: `export BROWSER=mailroom-open`. It changes no profile.
 - `mailroom status` is the check.
 
-## What an agent hears *(not built yet)*
+## What an agent hears
 
 A plugin for Claude Code, Codex, Copilot, Cursor and Antigravity. When a conversation or a helper starts on Attic, it says once:
 
 > The person sits at another computer, their laptop, and Mail Room reaches it. A page or a sign-in: `mailroom open <url>`; links that tools open go there by themselves. What runs here on a port: `mailroom show <port>`, and give the person the link it prints, never a localhost one. A file or folder for them: `mailroom give <path>`, and tell them where it lies. One from them: `mailroom take`. More: the skill mail-room.
 
 - On Desk, and where Mail Room is not there, it says nothing.
+- Cursor lets no hook add words to a helper, so there only a conversation hears it.
 - `mailroom` itself has these words, so that they fit its version: the hook only asks `mailroom hook <program> <event>` and lets go after two seconds.
 - The skill `mail-room` tells when to use which command, what the exit codes mean, that a request which waits is not repeated, and how to report a fault of Mail Room.
 
