@@ -51,8 +51,8 @@ test('refuses names that are not one plain name', () => {
 
 test('settings name each host once, with one word for ssh', () => {
   for (const hosts of [[], [{ name: 'Attic', ssh: '-oProxyCommand=x' }], [{ name: 'Attic', ssh: 'a b' }], [{ name: 'a', ssh: 'a' }, { name: 'A', ssh: 'b' }]])
-    assert.ok('refused' in readSettings({ hosts }, '/home/you'), JSON.stringify(hosts));
-  const read = readSettings({ hosts: [{ name: 'Attic', ssh: 'user@Machine@orb' }] }, '/home/you');
+    assert.ok('refused' in readSettings({ hosts }, '/home/you', 'linux'), JSON.stringify(hosts));
+  const read = readSettings({ hosts: [{ name: 'Attic', ssh: 'user@Machine@orb' }] }, '/home/you', 'linux');
   assert.ok('box' in read);
   assert.equal(read.box, '/home/you/Box');
 });

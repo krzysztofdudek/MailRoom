@@ -8,7 +8,10 @@ import { fileService } from '../../src/adapters/service/file.ts';
 import type { Service } from '../../src/ports/service.ts';
 import { temporary } from '../driver/temporary.ts';
 
-const hosts = [{ name: 'Attic', connected: true, problem: '', ports: [5000], busy: 0 }];
+const hosts = [
+  { name: 'Attic', connected: true, problem: '', ports: [5000], busy: 0 },
+  { name: 'Cellar', connected: false, problem: '', seen: 'stopped' as const, ports: [], busy: 0 },
+];
 
 function contract(side: string, make: () => Service) {
   test(`${side} service: keeps the state it was told, until it ends`, async () => {

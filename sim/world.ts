@@ -44,10 +44,14 @@ look                             Marta's box and browser, and who is signed in
 desk sleeps | wakes              desk takes 5000 | frees 5000            desk browser breaks | works | desk damages record
 cut Attic | allow Attic          the connection breaks, and may be made again
 restart Attic | restart service | stop service | end service
+machine Attic                    Attic is a machine that a connection would start, and Desk has a look for it
+stop Attic | start Attic         Marta stops a host, and starts it again
+stopping Attic                   it is about to stop: its connection is gone, and a look still says that it runs
+looking Attic works | hangs | misses   what the look for it does; misses: its program is not there
 uninstall Attic | install Attic  Mail Room there                          rsync Attic goes | comes
 clock 10m                        time passes (s, m, h)
 hold <operation> | release <operation>
-  operations: mailbox.post files.offer mailbox.answer hosts.forward browser.open box.stage hosts.fetch box.place finished.read finished.write box.lies mailbox.show pages.answers network.shared network.share hosts.deliver files.land`;
+  operations: mailbox.post files.offer mailbox.answer hosts.forward browser.open box.stage hosts.look hosts.fetch box.place finished.read finished.write box.lies mailbox.show pages.answers network.shared network.share hosts.deliver files.land`;
 
 const HOME = '/home/dev';
 const ROOT = `${HOME}/.oma/mail-room`;
@@ -69,6 +73,10 @@ function machine(name: string, computer: Computer) {
     installed: new Set(['rsync']),
     mailroom: true,
     cut: false,
+    power: 'on' as 'on' | 'stopping' | 'off',
+    /** Whether a connection would start it. */
+    startable: false,
+    looking: 'works' as 'works' | 'hangs' | 'misses',
     programs: new Set<Program & { listens?: boolean }>(),
     others: new Set<string>(),
     landings: new Map<string, Program>(),
@@ -94,10 +102,16 @@ export function openWorld() {
       return host && {
         disk: host.disk,
         offers: host.offers,
-        down: () =>
-          host.cut ? { problem: 'Connection refused', absent: false }
+        down() {
+          if (host.power !== 'on') {
+            if (!host.startable) return { problem: 'Operation timed out', absent: false };
+            host.power = 'on';
+            startedByMailRoom.push(host.name);
+          }
+          return host.cut ? { problem: 'Connection refused', absent: false }
           : host.mailroom ? undefined
-          : { problem: 'No such file or directory', absent: true },
+          : { problem: 'No such file or directory', absent: true };
+        },
         listen(line) {
           const program = Object.assign(start(host), { listens: true });
           void makeHost(hostPorts(host, program)).listen(line).catch(fault);
@@ -108,6 +122,13 @@ export function openWorld() {
     disk: desk.disk,
     ports: desk.ports,
     open: new Map(),
+    look(ssh) {
+      const host = hosts.find((h) => h.name.toLowerCase() === ssh);
+      if (host?.looking === 'hangs') return 'hangs';
+      if (host?.looking === 'misses') return { problem: 'is-running: not found' };
+      return host && host.power !== 'off' ? 'running' : 'stopped';
+    },
+    reaching: new Map(),
     stir: calendar.stir,
     heard: (host, from, message) => void said.push({ host, from, message }),
   };
@@ -119,6 +140,7 @@ export function openWorld() {
   const asked = new Map<string, number>();
   const forwardedAt = new Map<number, number>();
   const seen = new Map<string, unknown>();
+  const startedByMailRoom: string[] = [];
   let serviceStops = 0;
   let service: Program;
   let stopService: (() => Promise<void>) | undefined;
@@ -177,7 +199,7 @@ export function openWorld() {
       home: '/home/you',
       clock,
       settings: simulatedSettings(settings),
-      hosts: simulatedHosts(wire, program),
+      hosts: simulatedHosts(wire, program, clock),
       browser: simulatedBrowser(screen, program),
       box: simulatedBox(desk.disk, program),
       finished: simulatedFinished(finished, program),
@@ -208,6 +230,7 @@ export function openWorld() {
     serviceStops++;
     kill(desk, service);
     for (const gone of [...wire.open.values()]) gone({ problem: 'the service ended', absent: false });
+    wire.reaching!.clear();
   }
 
   function restartService() {
@@ -215,7 +238,8 @@ export function openWorld() {
     startService();
   }
 
-  function restart(host: ReturnType<typeof machine>) {
+  /** All that runs on it ends, and its connection. */
+  function halt(host: ReturnType<typeof machine>) {
     for (const program of host.programs) kill(host, program);
     wire.open.get(host.name.toLowerCase())?.({ problem: 'Connection reset by peer', absent: false });
     host.ports.clear();
@@ -272,6 +296,7 @@ export function openWorld() {
       return found;
     };
     if (verb?.endsWith('$') && (one === 'mailroom' || one === 'mailroom-open')) {
+      if (host(verb.slice(0, -1)).power !== 'on') throw new Error(`${verb.slice(0, -1)} does not run`);
       const args = one === 'mailroom' ? words.slice(2) : ['open-for-tool', ...words.slice(2)];
       const run = type(host(verb.slice(0, -1)), args, line);
       await settled();
@@ -297,10 +322,36 @@ export function openWorld() {
       case 'stop':
         if (one === 'service') {
           await stopService?.();
+          if (calendar.timersOf(service)) kept.faults.push('the service has stopped and left a timer');
           endService();
           break;
         }
+        if (two === undefined) {
+          halt(host(one));
+          host(one).power = 'off';
+          break;
+        }
         host(one).ports.delete(Number(two));
+        break;
+      case 'stopping':
+        halt(host(one));
+        host(one).power = 'stopping';
+        break;
+      case 'start':
+        host(one).power = 'on';
+        break;
+      case 'machine': {
+        const raw = JSON.parse(settings.text!);
+        const ssh = host(one).name.toLowerCase();
+        raw.hosts.find((h: any) => h.ssh === ssh).look = `is-running ${ssh}`;
+        settings.text = JSON.stringify(raw);
+        host(one).startable = true;
+        restartService();
+        break;
+      }
+      case 'looking':
+        if (two !== 'works' && two !== 'hangs' && two !== 'misses') throw new Error(`a look cannot "${two}"`);
+        host(one).looking = two;
         break;
       case 'file':
         write(host(one).disk, `${HOME}/${two}`, `${host(one).name}:${two}`);
@@ -366,7 +417,10 @@ export function openWorld() {
         break;
       case 'restart':
         if (one === 'service') restartService();
-        else restart(host(one));
+        else {
+          halt(host(one));
+          host(one).power = 'on';
+        }
         break;
       case 'uninstall':
         host(one).mailroom = false;
@@ -403,6 +457,8 @@ export function openWorld() {
   /** What must hold after every move. It never asks the code it judges. */
   function broken(): string[] {
     const out = [...kept.faults];
+    for (const name of startedByMailRoom) out.push(`${name} was stopped, and Mail Room started it`);
+    for (const [ssh, count] of wire.reaching!) if (count > 1) out.push(`${ssh} has ${count} looks and connections at once`);
     for (const [url, times] of asked) {
       const opened = screen.tabs.filter((tab) => tab === new URL(url, 'http://invalid.invalid').href).length;
       if (opened > times + serviceStops) out.push(`opened ${opened} times for ${times} requests: ${url}`);

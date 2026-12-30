@@ -8,11 +8,13 @@ import type { Host } from '../../domain/settings.ts';
 import type { Clock } from '../../ports/clock.ts';
 import type { Fetched, Hosts } from '../../ports/hosts.ts';
 import { folder } from '../files/store.ts';
+import { looks } from './look.ts';
+import type { Looking } from './look.ts';
 
 const run = (command: string, args: string[]) =>
   new Promise<boolean>((done) => execFile(command, args, { timeout: 15_000 }, (error) => done(!error)));
 
-export function sshHosts(ssh: string, cache: string, clock: Clock): Hosts {
+export function sshHosts(ssh: string, cache: string, clock: Clock, looking: Looking): Hosts {
   const controlOf = (host: Host) => join(cache, createHash('sha256').update(host.name).digest('hex').slice(0, 8));
   const specs = (port: number, to: string) => [`127.0.0.1:${port}:${to}`, `[::1]:${port}:${to}`];
 
@@ -26,6 +28,7 @@ export function sshHosts(ssh: string, cache: string, clock: Clock): Hosts {
       }
       folder(cache);
     },
+    look: looks(looking, clock),
     open(host, on) {
       const control = controlOf(host);
       rmSync(control, { force: true });

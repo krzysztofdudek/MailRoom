@@ -1,4 +1,7 @@
-export type HostState = { name: string; connected: boolean; problem: string; absent?: string; ports: number[]; busy: number };
+import type { Seen } from './hosts.ts';
+
+/** `seen`: why Desk does not even try to connect, when that is so. */
+export type HostState = { name: string; connected: boolean; problem: string; absent?: string; seen?: Exclude<Seen, 'running'>; ports: number[]; busy: number };
 
 export type Service = {
   /** Claims to be the one service here. Says which one already is, when there is one. */

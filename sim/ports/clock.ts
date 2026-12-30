@@ -94,6 +94,8 @@ export function makeCalendar(pace: Pace, start: number) {
       for (const timer of timers) if (timer.program === program) timers.delete(timer);
       for (const waiter of waiters) if (waiter.program === program) waiters.delete(waiter);
     },
+    /** How many timers a program has. */
+    timersOf: (program: Program) => [...timers].filter((timer) => timer.program === program).length,
     async advance(ms: number) {
       const target = now + ms;
       await passUntil(target);

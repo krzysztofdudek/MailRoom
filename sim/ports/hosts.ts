@@ -1,5 +1,7 @@
+import { LOOK_LASTS } from '../../src/domain/settings.ts';
 import type { Host } from '../../src/domain/settings.ts';
-import type { Connection, Gone, Hosts } from '../../src/ports/hosts.ts';
+import type { Clock } from '../../src/ports/clock.ts';
+import type { Connection, Gone, Hosts, Seen } from '../../src/ports/hosts.ts';
 import type { Line } from '../../src/ports/line.ts';
 import type { Program } from './clock.ts';
 import { follow, under, write } from './files.ts';
@@ -24,13 +26,35 @@ export type Wire = {
   ports: Ports;
   /** What ends each open connection to a host, by its `ssh`. */
   open: Map<string, (why: Gone) => void>;
+  /** What a look at a host sees, by its `ssh`. */
+  look?(ssh: string): Seen | 'hangs';
+  /** How many looks and connections each host has now, by its `ssh`. */
+  reaching?: Map<string, number>;
   stir(): void;
   heard?(host: string, from: 'host' | 'laptop', message: any): void;
 };
 
-export function simulatedHosts(wire: Wire, program: Program): Hosts {
+export function simulatedHosts(wire: Wire, program: Program, clock: Clock): Hosts {
+  const reach = (host: Host, more: 1 | -1) => void wire.reaching?.set(host.ssh, (wire.reaching.get(host.ssh) ?? 0) + more);
   return {
     unusable: async () => undefined,
+    look(host, seen) {
+      let over = false;
+      const end = (what?: Seen) => {
+        if (over) return;
+        over = true;
+        forget();
+        reach(host, -1);
+        if (what && program.alive) seen(what);
+      };
+      const forget = clock.after(LOOK_LASTS, () => end('stopped'));
+      reach(host, 1);
+      const saw = wire.look?.(host.ssh) ?? 'stopped';
+      void program.step('hosts.look').then(() => {
+        if (saw !== 'hangs') end(saw);
+      });
+      return () => end();
+    },
     open(host: Host, on) {
       let over = false;
       let kill = () => {};
@@ -44,6 +68,7 @@ export function simulatedHosts(wire: Wire, program: Program): Hosts {
         kill();
         for (const port of forwarded) wire.ports.delete(port);
         wire.open.delete(host.ssh);
+        reach(host, -1);
         wire.stir();
         if (program.alive) on.gone(why);
       };
@@ -51,6 +76,7 @@ export function simulatedHosts(wire: Wire, program: Program): Hosts {
         if (program.alive) on.message(message);
       });
       const remote = wire.remote(host.ssh);
+      reach(host, 1);
       queueMicrotask(() => {
         const down = remote ? remote.down() : { problem: 'Could not resolve hostname', absent: false };
         if (down) return gone(down);

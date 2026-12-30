@@ -1,5 +1,5 @@
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { command, makeHost, makeLaptop, USAGE } from './app.ts';
 import { folderBox } from './adapters/box/folder.ts';
 import { commandBrowser } from './adapters/browser/command.ts';
@@ -24,11 +24,17 @@ const system = process.platform;
 const clock = systemClock();
 const shared = { system, clock, listeners: procListeners(), settings: jsonSettings(join(root, 'config', 'laptop.json')) };
 const host = { ...shared, mailbox: folderMailbox(root), files: diskFiles(root), pages: httpPages(clock), network: tailscaleNetwork(), programs: pathPrograms(process.env.PATH ?? '') };
+const looking = {
+  shell: '/bin/sh',
+  ps: '/bin/ps',
+  // OrbStack puts its commands into the last two.
+  folders: [...(process.env.PATH ?? '').split(delimiter).filter(Boolean), '/usr/local/bin', join(home, '.orbstack', 'bin')],
+};
 const laptop = {
   ...shared,
   home,
   programs: host.programs,
-  hosts: sshHosts(process.env.MAILROOM_SSH || 'ssh', join(root, 'cache'), clock),
+  hosts: sshHosts(process.env.MAILROOM_SSH || 'ssh', join(root, 'cache'), clock, looking),
   browser: commandBrowser(process.env.MAILROOM_OPENER || (system === 'darwin' ? 'open' : 'xdg-open'), clock),
   box: folderBox(),
   finished: fileFinished(join(data, 'done.json')),

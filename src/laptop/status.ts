@@ -9,7 +9,7 @@ export type Problem = { text: string; away?: boolean };
 export async function laptopStatus(p: LaptopPorts, said: string[]): Promise<Problem[]> {
   said.push('This is the laptop side.');
   const file = await p.settings.read();
-  const read = 'raw' in file ? readSettings(file.raw, p.home) : { refused: 'broken' in file ? file.broken : 'there is no such file' };
+  const read = 'raw' in file ? readSettings(file.raw, p.home, p.system) : { refused: 'broken' in file ? file.broken : 'there is no such file' };
   if ('refused' in read)
     return [{ text: `The settings file ${p.settings.path} is missing or broken (${read.refused}): write it as ${EXAMPLE} and start "mailroom laptop" again.` }];
   const state = await p.service.read();
@@ -20,15 +20,24 @@ export async function laptopStatus(p: LaptopPorts, said: string[]): Promise<Prob
   }
   const down: string[] = [];
   const absent: string[] = [];
+  const unseen: string[] = [];
   for (const h of state.hosts) {
+    if (h.seen === 'stopped') {
+      said.push(`${h.name}: not running. Mail Room leaves it off, and connects by itself when it runs.`);
+      continue;
+    }
     const ports = h.ports.length ? `, forwarding port ${h.ports.join(', ')}` : '';
     const busy = h.busy ? `, ${h.busy} in progress` : '';
     said.push(`${h.name}: ${h.connected ? 'connected' : 'not connected'}${ports}${busy}`);
     if (h.connected) continue;
-    if (h.absent) absent.push(`${h.name} has no Mail Room at ${h.absent}. Install it there.`);
+    if (h.seen)
+      unseen.push(
+        `Cannot tell whether ${h.name} runs, so Mail Room does not connect to it (${h.seen.problem.replace(/\.$/, '')}): mend its "look" in the settings.`,
+      );
+    else if (h.absent) absent.push(`${h.name} has no Mail Room at ${h.absent}. Install it there.`);
     else down.push(`${h.name} (${String(h.problem || 'still connecting').replace(/\.$/, '')})`);
   }
-  const problems: Problem[] = absent.map((text) => ({ text }));
+  const problems: Problem[] = [...absent, ...unseen].map((text) => ({ text }));
   if (down.length) {
     const text = `Cannot reach ${down.join(', ')}: check that it is on and that "ssh" to it works without a password; Mail Room keeps trying by itself.`;
     problems.push({ text, away: true });

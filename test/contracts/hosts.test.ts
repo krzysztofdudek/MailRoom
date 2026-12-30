@@ -8,9 +8,13 @@ import { write } from '../../sim/ports/files.ts';
 import type { Disk } from '../../sim/ports/files.ts';
 import { simulatedHosts } from '../../sim/ports/hosts.ts';
 import type { Remote } from '../../sim/ports/hosts.ts';
+import { looks } from '../../src/adapters/hosts/look.ts';
 import { sshHosts } from '../../src/adapters/hosts/ssh.ts';
+import { LOOK_LASTS } from '../../src/domain/settings.ts';
+import type { Look } from '../../src/domain/settings.ts';
+import { machineIn, vmIsThere } from '../../src/domain/orb.ts';
 import { systemClock } from '../../src/adapters/clock/system.ts';
-import type { Gone, Hosts } from '../../src/ports/hosts.ts';
+import type { Gone, Hosts, Seen } from '../../src/ports/hosts.ts';
 import { link, put, take, text } from '../driver/disk.ts';
 import { sshd, sshServer } from '../driver/sshd.ts';
 import { temporary } from '../driver/temporary.ts';
@@ -25,6 +29,45 @@ type Side = {
   /** A folder of Desk with a file and a link in it, and the place over there where it is waited for. */
   lend(id: string): { data: string; path: string; arrived(name: string): unknown };
 };
+
+type LookSide = {
+  look: Hosts['look'];
+  /** A look that does not end by itself: when it has begun, and when all that it started is gone. */
+  hanging: { line: string; began: Promise<unknown>; ended: Promise<unknown> };
+  /** The longest time that a look may take passes. */
+  late(): Promise<void>;
+};
+
+const at = (ssh: string, look: Look) => ({ name: 'Attic', ssh, command: 'mailroom', look });
+const seenBy = (look: Hosts['look'], ssh: string, how: Look) => new Promise<Seen>((done) => look(at(ssh, how), done));
+
+function lookContract(side: string, make: () => Promise<LookSide>) {
+  test(`${side} hosts: a look says that a host runs, does not run, or that it cannot be told`, async () => {
+    const { look } = await make();
+    assert.equal(await seenBy(look, 'runs', { line: 'exit 0' }), 'running');
+    assert.equal(await seenBy(look, 'stopped', { line: 'exit 3' }), 'stopped');
+    const missing = await seenBy(look, 'missing', { line: 'no-such-tool is-running attic' });
+    assert.match((missing as { problem: string }).problem, /no-such-tool.*not found/);
+  });
+  test(`${side} hosts: a look that hangs ends after 10 seconds with all it started, and says that the host does not run`, async () => {
+    const { look, hanging, late } = await make();
+    const seen = seenBy(look, 'hangs', hanging);
+    await hanging.began;
+    await late();
+    assert.equal(await seen, 'stopped');
+    await hanging.ended;
+  });
+  test(`${side} hosts: a look that is ended says nothing, and nothing of it stays`, async () => {
+    const { look, hanging, late } = await make();
+    let said = 0;
+    const end = look(at('hangs', hanging), () => said++);
+    await hanging.began;
+    end();
+    await hanging.ended;
+    await late();
+    assert.equal(said, 0);
+  });
+}
 
 function contract(side: string, make: () => Promise<Side>, skip?: string) {
   test(`${side} hosts: lines both ways, a forward, a fetch, and the end of the connection`, { skip }, async () => {
@@ -76,9 +119,9 @@ contract('simulated', async () => {
       return () => {};
     },
   };
-  const hosts = simulatedHosts({ remote: () => remote, disk, ports: new Map(), open, stir: calendar.stir }, program);
+  const hosts = simulatedHosts({ remote: () => remote, disk, ports: new Map(), open, stir: calendar.stir }, program, calendar.clock(program));
   return {
-    hosts: { unusable: hosts.unusable, open: (host, on) => ((command = host.command), hosts.open(host, on)) },
+    hosts: { ...hosts, open: (host, on) => ((command = host.command), hosts.open(host, on)) },
     present: 'present',
     absent: 'none',
     offer(id, content) {
@@ -95,13 +138,26 @@ contract('simulated', async () => {
   };
 });
 
+lookContract('simulated', async () => {
+  const calendar = makeCalendar(makePace(), 0);
+  const program = calendar.start({ offset: 0, asleep: false });
+  const sees: Record<string, Seen | 'hangs'> = { runs: 'running', stopped: 'stopped', missing: { problem: 'no-such-tool: not found' }, hangs: 'hangs' };
+  const wire = { remote: () => undefined, disk: new Map(), ports: new Map(), open: new Map(), stir: calendar.stir, look: (ssh: string) => sees[ssh] };
+  return {
+    look: simulatedHosts(wire, program, calendar.clock(program)).look,
+    hanging: { line: '', began: Promise.resolve(), ended: Promise.resolve() },
+    late: () => calendar.advance(LOOK_LASTS),
+  };
+});
+
 test('simulated hosts: a delivery that is dropped ends at once, and the rest does not arrive', async () => {
   const pace = makePace();
   const calendar = makeCalendar(pace, 0);
   const disk: Disk = new Map();
   const there: Disk = new Map();
   const remote: Remote = { disk: there, offers: new Map(), down: () => undefined, listen: () => () => {} };
-  const hosts = simulatedHosts({ remote: () => remote, disk, ports: new Map(), open: new Map(), stir: calendar.stir }, calendar.start({ offset: 0, asleep: false }));
+  const program = calendar.start({ offset: 0, asleep: false });
+  const hosts = simulatedHosts({ remote: () => remote, disk, ports: new Map(), open: new Map(), stir: calendar.stir }, program, calendar.clock(program));
   const connection = hosts.open({ name: 'Attic', ssh: 'attic', command: 'mailroom' }, { message: () => {}, gone: () => {} });
   write(disk, '/box/folder/a', 'a');
   write(disk, '/box/folder/b', 'b');
@@ -115,6 +171,9 @@ test('simulated hosts: a delivery that is dropped ends at once, and the rest doe
   assert.equal(there.has('/data/take/a-00000001/got/folder/b'), false);
 });
 
+/** Real ways to look, and no `orbctl` that a test did not put there. */
+const nothing = { shell: '/bin/sh', ps: '/none', folders: [] as string[] };
+
 let server: Awaited<ReturnType<typeof sshServer>> | undefined;
 after(() => server?.close());
 
@@ -124,7 +183,7 @@ contract(
     server ??= await sshServer();
     const { folder, ssh } = server;
     const cache = join(temporary(), 'c');
-    const hosts = sshHosts(ssh, cache, systemClock());
+    const hosts = sshHosts(ssh, cache, systemClock(), nothing);
     await hosts.unusable([]);
     const present = put(join(folder, 'mailroom'), '#!/bin/sh\necho \'{"t":"ready"}\'\nexec cat\n', 0o755);
     return {
@@ -166,7 +225,7 @@ test('real hosts: asks a living connection without reading a config again, and e
   const stalls = `*'/data/take/'*) exec 3<>/dev/tcp/127.0.0.1/${port}; echo >&3; exec cat >/dev/null ;;`;
   const ssh = put(join(folder, 'ssh'), `#!/bin/bash\necho "$*" >> '${calls}'\ncase "$*" in *' -O '*) exit 0 ;; *mailroom*' listen') exec cat ;; ${stalls} *) exit 1 ;; esac\n`, 0o755);
   // The copy fails here, and the adapter would give a dying connection a moment to say so.
-  const hosts = sshHosts(ssh, join(temporary(), 'c'), { ...systemClock(), pause: async () => {} });
+  const hosts = sshHosts(ssh, join(temporary(), 'c'), { ...systemClock(), pause: async () => {} }, nothing);
   await hosts.unusable([]);
   const connection = hosts.open({ name: 'Attic', ssh: 'attic', command: 'mailroom' }, { message: () => {}, gone: () => {} });
   await connection.forward(47_113);
@@ -190,4 +249,91 @@ test('real hosts: asks a living connection without reading a config again, and e
   // A forward is ended by the same words that made it.
   assert.equal(later.filter((line) => line.includes('-O cancel -L 127.0.0.1:47113:172.17.0.2:8080')).length, 1);
   for (const line of later) assert.match(line, /(^| )-F none /, line);
+});
+
+/** Held open by a program: when the first word comes, and when the last one that holds it is gone. */
+async function witness() {
+  const began = Promise.withResolvers<void>();
+  const ended = Promise.withResolvers<void>();
+  const server = createServer((socket) => {
+    socket.once('data', () => began.resolve()).on('close', () => (ended.resolve(), server.close()));
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const { port } = server.address() as { port: number };
+  return { port, began: began.promise, ended: ended.promise };
+}
+
+lookContract('real', async () => {
+  const { port, began, ended } = await witness();
+  // The child of the shell holds the connection too.
+  const line = `exec /bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/${port}; (echo >&3; read forever <&3) & wait'`;
+  const timers = new Set<() => void>();
+  const clock = {
+    ...systemClock(),
+    after(ms: number, run: () => void) {
+      assert.equal(ms, LOOK_LASTS);
+      timers.add(run);
+      return () => void timers.delete(run);
+    },
+  };
+  return {
+    look: looks(nothing, clock),
+    hanging: { line, began, ended },
+    late: async () => timers.forEach((run) => run()),
+  };
+});
+
+const VM = '/Applications/OrbStack.app/Contents/Frameworks/OrbStack Helper.app/Contents/MacOS/OrbStack Helper vmgr -build-id 1';
+
+test('real hosts: orbctl is called only while the virtual machine of OrbStack is there, and lists only while OrbStack runs', async () => {
+  const folder = temporary();
+  const calls = join(folder, 'calls');
+  put(
+    join(folder, 'orbctl'),
+    `#!/bin/sh\necho "$1" >> '${calls}'\ncase $1 in\n  status) read s < '${folder}/state'; echo "$s"; [ "$s" = Running ] ;;\n  default) echo attic ;;\n` +
+      `  list) printf 'attic   running  ubuntu\\ncellar  stopped  debian\\n' ;;\nesac\n`,
+    0o755,
+  );
+  const ps = put(join(folder, 'ps'), `#!/bin/sh\nread p < '${folder}/processes' || exit 1\necho "$p"\n`, 0o755);
+  const there = (processes: string, state: string) => (put(join(folder, 'processes'), `${processes}\n`), put(join(folder, 'state'), `${state}\n`), take(calls));
+  const see = async (orb: string | null, folders = [join(folder, 'none'), folder]) => [
+    await seenBy(looks({ shell: '/none', ps, folders }, systemClock()), 'attic@orb', { orb }),
+    text(calls)?.trim().split('\n') ?? [],
+  ];
+
+  there('/sbin/launchd', 'Running');
+  assert.deepEqual(await see('attic'), ['stopped', []]);
+  assert.deepEqual(await see('attic', []), ['stopped', []]);
+  there(VM, 'Stopped');
+  assert.deepEqual(await see('attic'), ['stopped', ['status']]);
+  there(VM, 'Running');
+  assert.deepEqual(await see('attic'), ['running', ['status', 'list']]);
+  there(VM, 'Running');
+  assert.deepEqual(await see(null), ['running', ['status', 'default', 'list']]);
+  assert.deepEqual((await see('attic', []))[0], { problem: 'orbctl: not found' });
+  take(join(folder, 'processes'));
+  take(calls);
+  assert.deepEqual(await see('attic'), [{ problem: 'the list of processes cannot be read' }, []]);
+});
+
+test('real hosts: this computer gives the list of its processes', async () => {
+  const look = looks({ shell: '/none', ps: '/bin/ps', folders: [] }, systemClock());
+  assert.equal(await seenBy(look, 'attic@orb', { orb: 'attic' }), 'stopped');
+});
+
+test('simulated hosts: what the processes and the list of OrbStack say', () => {
+  for (const line of [VM, 'OrbStack Helper vmgr', '  /Users/you/Applications/OrbStack 2.app/Contents/MacOS/OrbStack Helper (VM) --x vmgr']) assert.ok(vmIsThere(`/sbin/launchd\n${line}\n`), line);
+  for (const line of [
+    '/Applications/OrbStack.app/Contents/MacOS/OrbStack',
+    '/Applications/OrbStack.app/Contents/Frameworks/OrbStack Helper.app/Contents/MacOS/OrbStack Helper gui',
+    `/bin/sh -c ${VM}`,
+    `vim ${VM}`,
+    'grep OrbStack Helper vmgr',
+    "/bin/sh -c ps -ax | grep 'OrbStack Helper.*vmgr'",
+    '/bin/ps -axww -o command=',
+  ])
+    assert.equal(vmIsThere(line), false, line);
+  assert.equal(vmIsThere('/x/OrbStack Helper\nvmgr'), false);
+  const list = 'attic   running  ubuntu\nattic-2 stopped  ubuntu\n';
+  assert.deepEqual(['attic', 'attic-2', 'att'].map((name) => machineIn(list, name)), ['running', 'stopped', undefined]);
 });

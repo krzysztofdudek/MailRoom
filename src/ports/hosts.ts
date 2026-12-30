@@ -1,8 +1,11 @@
-import type { Host } from '../domain/settings.ts';
+import type { Host, Look } from '../domain/settings.ts';
 
 export type Fetched = 'ok' | 'cut' | { problem: string };
 /** `absent`: SSH works, and there is no Mail Room at the other end. */
 export type Gone = { problem: string; absent: boolean };
+
+/** What a look saw: the host runs, does not run, or the look itself could not be done, with the words why. */
+export type Seen = 'running' | 'stopped' | { problem: string };
 
 export type Connection = {
   send(message: object): void;
@@ -21,6 +24,8 @@ export type Connection = {
 export type Hosts = {
   /** Why no connection can ever be made from this computer, when that is so. */
   unusable(hosts: Host[]): Promise<string | undefined>;
+  /** Looks whether a host runs, starting nothing, and says so once, later. The returned call ends the look, which then says nothing. */
+  look(host: Host & { look: Look }, seen: (seen: Seen) => void): () => void;
   /** Starts `mailroom listen` over there. */
   open(host: Host, on: { message(message: any): void; gone(why: Gone): void }): Connection;
 };

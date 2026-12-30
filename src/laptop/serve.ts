@@ -3,6 +3,7 @@ import { EXAMPLE, readSettings } from '../domain/settings.ts';
 import { BEAT_EVERY } from '../domain/talk.ts';
 import { lastWords } from '../domain/words.ts';
 import type { Hosts } from '../ports/hosts.ts';
+import type { HostState } from '../ports/service.ts';
 import type { SettingsFile } from '../ports/settings.ts';
 import { requests } from './requests.ts';
 import type { DeskPorts, Peer } from './requests.ts';
@@ -10,12 +11,28 @@ import type { DeskPorts, Peer } from './requests.ts';
 export type LaptopPorts = DeskPorts & { system: string; home: string; hosts: Hosts; settings: SettingsFile };
 
 const TICK = 5000;
+const LOOK_AGAIN = 15_000;
+/** A machine that is just stopping may still say that it runs, so after a cut one look is not enough. */
+const LOOKS_AFTER_CUT = 2;
+const BETWEEN_THEM = 5000;
 
-type Link = Peer & { connected: boolean; problem: string; absent?: string; wait: number; cancel?: () => void };
+type Link = Peer & {
+  connected: boolean;
+  problem: string;
+  absent?: string;
+  wait: number;
+  seen: HostState['seen'];
+  /** How many looks in a row have to say that the host runs, and how many just did. */
+  needed: number;
+  running: number;
+  looking: boolean;
+  /** Takes back the look or the pause that comes before the next connection. */
+  cancel?: () => void;
+};
 
 export async function serve(p: LaptopPorts): Promise<{ refused: string } | { names: string[]; stop(): Promise<void> }> {
   const file = await p.settings.read();
-  const read = 'raw' in file ? readSettings(file.raw, p.home) : { refused: 'broken' in file ? file.broken : 'there is no such file' };
+  const read = 'raw' in file ? readSettings(file.raw, p.home, p.system) : { refused: 'broken' in file ? file.broken : 'there is no such file' };
   if ('refused' in read) {
     await p.service.failed(lastWords(`cannot use its settings: ${read.refused}`));
     return { refused: `cannot use ${p.settings.path}: ${read.refused}. Write it like this:\n${EXAMPLE}` };
@@ -30,7 +47,7 @@ export async function serve(p: LaptopPorts): Promise<{ refused: string } | { nam
   await p.box.clean(read.box);
 
   const desk = requests(p, read.box);
-  const links: Link[] = read.hosts.map((host) => ({ host, connected: false, problem: '', wait: 1000 }));
+  const links: Link[] = read.hosts.map((host) => ({ host, connected: false, problem: '', wait: 1000, seen: undefined, needed: 1, running: 0, looking: false }));
   let ended = false;
   let reporting: Promise<void> = Promise.resolve();
 
@@ -44,6 +61,7 @@ export async function serve(p: LaptopPorts): Promise<{ refused: string } | { nam
             connected: link.connected,
             problem: link.problem,
             absent: link.absent,
+            seen: link.seen,
             ports: desk.ports(link),
             busy: desk.busy(link),
           })),
@@ -52,7 +70,36 @@ export async function serve(p: LaptopPorts): Promise<{ refused: string } | { nam
       .catch(p.service.fault);
   };
 
+  /** The one way to a connection. */
+  const reach = (link: Link) => {
+    const { host } = link;
+    if (!host.look) return connect(link);
+    link.looking = true;
+    link.cancel = p.hosts.look({ ...host, look: host.look }, (seen) => {
+      link.looking = false;
+      const before = link.seen;
+      if (seen === 'running') {
+        link.seen = undefined;
+        if (before) report();
+        if (++link.running >= link.needed) return connect(link);
+        link.cancel = p.clock.after(BETWEEN_THEM, () => reach(link));
+        return;
+      }
+      const words = (one: HostState['seen']) =>
+        one && (one === 'stopped' ? 'not running. It is left off, and connected when it runs' : `cannot tell whether it runs: ${one.problem}`);
+      if (words(seen) !== words(before)) p.service.log(`${host.name}: ${words(seen)}`);
+      link.seen = seen;
+      link.running = 0;
+      link.problem = '';
+      link.absent = undefined;
+      link.wait = 1000;
+      report();
+      link.cancel = p.clock.after(LOOK_AGAIN, () => reach(link));
+    });
+  };
+
   const connect = (link: Link) => {
+    link.cancel = undefined;
     const connection = p.hosts.open(link.host, {
       message(message) {
         if (link.connection !== connection) return;
@@ -82,7 +129,9 @@ export async function serve(p: LaptopPorts): Promise<{ refused: string } | { nam
         desk.lost(link);
         if (ended) return;
         report();
-        link.cancel = p.clock.after(link.wait, () => connect(link));
+        link.needed = LOOKS_AFTER_CUT;
+        link.running = 0;
+        link.cancel = p.clock.after(link.wait, () => reach(link));
         link.wait = Math.min(link.wait * 2, 15_000);
       },
     });
@@ -90,7 +139,7 @@ export async function serve(p: LaptopPorts): Promise<{ refused: string } | { nam
   };
 
   report();
-  for (const link of links) connect(link);
+  for (const link of links) reach(link);
 
   let last = p.clock.now();
   let beaten = 0;
@@ -101,8 +150,16 @@ export async function serve(p: LaptopPorts): Promise<{ refused: string } | { nam
     // A gap this long means the laptop slept: the old connection is likely dead, so start afresh.
     const slept = now - last > 30_000;
     last = now;
-    if (slept) for (const link of links) link.connection?.close();
-    else if (now - beaten >= BEAT_EVERY) {
+    if (slept) {
+      for (const link of links) {
+        link.connection?.close();
+        // What was seen before the sleep says nothing now.
+        link.running = 0;
+        if (!link.looking) continue;
+        link.cancel?.();
+        reach(link);
+      }
+    } else if (now - beaten >= BEAT_EVERY) {
       beaten = now;
       for (const link of links) if (link.connected) link.connection?.send({ t: 'beat' });
     }
