@@ -16,11 +16,13 @@ Here the laptop is Desk, the Linux is Attic, and the person is Marta. How it is 
 | R6 | an agent on Attic | asks while Desk sleeps | the request goes when Desk is back, and the agent knows |
 | R7 | Marta | adds a computer | one line of settings on Desk |
 | R8 | whoever installs it | asks whether it works | one command says yes, or what mends it |
+| R9 | Marta | stops a virtual machine | it stays stopped until she starts it, and then everything works again by itself |
 
 ## What holds for all of it
 
 - **Desk always connects.** Attic holds no key to Desk, and nothing of Desk listens in the network. Desk knows from the connection which host asks. What a message says about it never counts.
 - **A host is an SSH destination** that works without a password. Mail Room adds no login of its own.
+- **A computer that is off stays off.** Some computers are started by the mere try to connect, such as a machine of OrbStack. For such a host Desk first looks, in a way that starts nothing, whether it runs, and connects only then ("A machine that a connection would start").
 - **A host sees its own folder of the box,** and no other.
 - **Each answer is for an agent that never heard of Mail Room:** what happened, and what to do now. Done or waiting ends with 0, and a refusal with 1. `mailroom-open` differs, below.
 - **Nothing is done twice.** Desk remembers each request that it finished, for 30 days, also over a restart. One cut in the middle is asked again. A sign-in counts as opened only while its forward stands: when the connection breaks in between, Desk forwards again on the next one, and does not open the page twice for it.
@@ -35,6 +37,42 @@ Only Desk has them, in `~/.oma/mail-room/config/laptop.json`:
 ```
 
 `ssh` is one word, the destination as Marta would type it after `ssh`. A port or a key stands in her SSH config. `name` is the name of the folder in the box. A host may have a `command`, when Mail Room lies somewhere else there. The service reads its settings when it starts. A computer with this file is the laptop, and so is every Mac. There `open`, `give`, `show` and `take` refuse, because they are for the hosts.
+
+## A machine that a connection would start
+
+(not built yet)
+
+OrbStack starts a machine, and itself, as soon as somebody opens SSH to it. Mail Room would undo each stop within a second. So a host can have a `look`: one line for the shell of Desk that says whether the host runs, and starts nothing. It runs with `/bin/sh -c` on Desk. It comes from Marta's own settings, never from a host.
+
+```json
+{"name": "Attic", "ssh": "attic", "look": "my-vm-tool is-running attic"}
+```
+
+| `look` ends with | Means | Mail Room |
+|---|---|---|
+| 0 | it runs | connects |
+| 126, 127 | the look itself cannot be done, such as a program that is not there | does not connect. `status` says so and ends with 1 |
+| anything else, or not within 10 seconds | it does not run | does not connect, and looks again |
+
+- **OrbStack needs no setting.** On a Mac, `machine@orb`, `user@machine@orb` and `orb` alone are known by their form and get a look of their own: first whether OrbStack runs (`orbctl status` says `Running`), and only then whether that machine does (`orbctl list` says `running` beside it). `orbctl` is looked for on the PATH and where OrbStack puts it, because a service has a short PATH. For `orb` alone it is the default machine. A `look` in the settings goes before this. For another name in the SSH config that leads to OrbStack, Marta writes a `look`.
+- **Before each connection,** the first one, one after a cut and one after sleep, Desk looks. After a cut the machine may be just stopping and still say that it runs. So once a connection is gone, Desk connects only after two looks in a row, 5 seconds apart, that both say it runs.
+- **While it does not run,** Desk looks again every 15 seconds, for as long as it takes, and the log has one line for it, not one for each look. When it runs, Desk connects by itself. What waited is done then, and what is shown is forwarded again.
+- **`mailroom status` on Desk** says it as a state. It is no fault: when nothing else is wrong it ends with 0.
+- A host without a look is connected to as before.
+- Between the look and the connection lies a moment. A machine stopped in just that moment can be started once.
+
+```
+$ mailroom status                                      on Desk
+This is the laptop side.
+Attic: not running. Mail Room leaves it off, and connects by itself when it runs.
+```
+
+```
+$ mailroom status                                      on Desk, the look cannot be done
+This is the laptop side.
+Attic: not connected
+Cannot tell whether Attic runs, so Mail Room does not connect to it (orbctl: not found): mend its "look" in the settings.
+```
 
 ## mailroom open
 

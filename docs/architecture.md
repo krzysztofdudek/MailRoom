@@ -81,7 +81,7 @@ Every file under `src/`, `sim/` and `test/` has to have a type (`required`).
 | `network` | Tailscale: is it there, share a port, end that |
 | `files` | what an agent gives, and the place where a taken thing goes |
 | `line` | the lines of the talk, as Attic sees them |
-| `hosts` | Desk's connections: open one, its lines, that it ended, forward a port, fetch and send files |
+| `hosts` | Desk's connections: look whether a host runs without starting it, open one, its lines, that it ended, forward a port, fetch and send files |
 | `browser` | opens a page for the person |
 | `box` | the folder of the person: put into it, list and read what is for agents |
 | `finished` | which requests Desk has done |
@@ -130,8 +130,8 @@ One laptop, Desk, and two hosts, Attic and Cellar, in one process, with nothing 
 
 - **Marta** has a browser on Desk, a box, and an account at a made-up sign-in page. When she signs in, the page sends her browser to the return address, on Desk. What answers there is whatever is forwarded to that port: the tool on Attic that waits for it, or nobody.
 - **A tool** on Attic or Cellar starts a sign-in, waits on a port, and is signed in or gives up. **A program** there shows a page on a port.
-- **Moves:** an agent types any `mailroom` command on either host; a tool starts a sign-in; Marta signs in, puts something into `For agents`, looks into the box; Desk sleeps and wakes; a program on Desk takes a port; Attic has Tailscale, or has it and may not use it, or has none; a connection breaks and is allowed again; a host restarts; the service of Desk restarts, is stopped, or ends by a fault; the clock moves on. A slow operation can be held and released. Tailscale there has moves of its own, and so has what Marta puts into `For agents`.
-- **After each move** it holds: no page opens twice for one request; no forward lives without a cause; a host sees nothing of the other's; nothing of Marta's is gone or written over; each request is answered, waits or has run out.
+- **Moves:** an agent types any `mailroom` command on either host; a tool starts a sign-in; Marta signs in, puts something into `For agents`, looks into the box; Desk sleeps and wakes; a program on Desk takes a port; Attic has Tailscale, or has it and may not use it, or has none; a connection breaks and is allowed again; a host restarts, is stopped and is started again; Attic can be a machine that a connection would start; the service of Desk restarts, is stopped, or ends by a fault; the clock moves on. A slow operation can be held and released. Tailscale there has moves of its own, and so has what Marta puts into `For agents`.
+- **After each move** it holds: a host that was stopped has not been started by Mail Room; no page opens twice for one request; no forward lives without a cause; a host sees nothing of the other's; nothing of Marta's is gone or written over; each request is answered, waits or has run out.
 - **By hand:** `node sim/main.ts` takes one move per line and says what each one sees. An agent explores with it. It writes a journal, and a journal is played again with `node sim/main.ts play <journal>`.
 
 ## Tests
