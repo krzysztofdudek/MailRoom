@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
+import type { Server } from 'node:net';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { makePace } from '../../sim/pace.ts';
@@ -8,7 +9,7 @@ import { write } from '../../sim/ports/files.ts';
 import type { Disk } from '../../sim/ports/files.ts';
 import { simulatedHosts } from '../../sim/ports/hosts.ts';
 import type { Remote } from '../../sim/ports/hosts.ts';
-import { looks } from '../../src/adapters/hosts/look.ts';
+import { byOrb, looks } from '../../src/adapters/hosts/look.ts';
 import { sshHosts } from '../../src/adapters/hosts/ssh.ts';
 import { LOOK_LASTS } from '../../src/domain/settings.ts';
 import type { Look } from '../../src/domain/settings.ts';
@@ -175,7 +176,11 @@ test('simulated hosts: a delivery that is dropped ends at once, and the rest doe
 const nothing = { shell: '/bin/sh', ps: '/none', folders: [] as string[] };
 
 let server: Awaited<ReturnType<typeof sshServer>> | undefined;
-after(() => server?.close());
+const witnesses: Server[] = [];
+after(() => {
+  for (const one of witnesses) one.close();
+  return server?.close();
+});
 
 contract(
   'real',
@@ -256,8 +261,9 @@ async function witness() {
   const began = Promise.withResolvers<void>();
   const ended = Promise.withResolvers<void>();
   const server = createServer((socket) => {
-    socket.once('data', () => began.resolve()).on('close', () => (ended.resolve(), server.close()));
+    socket.once('data', () => began.resolve()).on('close', () => ended.resolve());
   });
+  witnesses.push(server);
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const { port } = server.address() as { port: number };
   return { port, began: began.promise, ended: ended.promise };
@@ -285,55 +291,102 @@ lookContract('real', async () => {
 
 const VM = '/Applications/OrbStack.app/Contents/Frameworks/OrbStack Helper.app/Contents/MacOS/OrbStack Helper vmgr -build-id 1';
 
-test('real hosts: orbctl is called only while the virtual machine of OrbStack is there, and lists only while OrbStack runs', async () => {
+/** A made-up OrbStack: what each call of `orbctl` answers, whether that call ends OrbStack, and all that was called. */
+async function orb(machine: string | null, answers: Record<string, object>, processes: string[] = [VM], installed = true) {
   const folder = temporary();
-  const calls = join(folder, 'calls');
-  put(
-    join(folder, 'orbctl'),
-    `#!/bin/sh\necho "$1" >> '${calls}'\ncase $1 in\n  status) read s < '${folder}/state'; echo "$s"; [ "$s" = Running ] ;;\n  default) echo attic ;;\n` +
-      `  list) printf 'attic   running  ubuntu\\ncellar  stopped  debian\\n' ;;\nesac\n`,
-    0o755,
+  if (installed) put(join(folder, 'orbctl'), '', 0o755);
+  const calls: string[] = [];
+  let there = processes;
+  const seen = await byOrb(
+    async (command, args) => {
+      if (command === 'ps') return { code: 0, out: there.join('\n'), complaint: '' };
+      assert.equal(command, join(folder, 'orbctl'));
+      calls.push(args[0]);
+      const { quits, ...ran } = { code: 0, out: '', complaint: '', quits: false, ...answers[args[0]] };
+      if (quits) there = ['/sbin/launchd'];
+      return ran;
+    },
+    { shell: '/none', ps: 'ps', folders: [join(folder, 'none'), folder] },
+    machine,
   );
-  const ps = put(join(folder, 'ps'), `#!/bin/sh\nread p < '${folder}/processes' || exit 1\necho "$p"\n`, 0o755);
-  const there = (processes: string, state: string) => (put(join(folder, 'processes'), `${processes}\n`), put(join(folder, 'state'), `${state}\n`), take(calls));
-  const see = async (orb: string | null, folders = [join(folder, 'none'), folder]) => [
-    await seenBy(looks({ shell: '/none', ps, folders }, systemClock()), 'attic@orb', { orb }),
-    text(calls)?.trim().split('\n') ?? [],
-  ];
+  return [seen, calls.join(' ')];
+}
+const RUNNING = { out: 'Running\n' };
+const LIST = { out: 'attic   running  ubuntu\ncellar  stopped  debian\n' };
 
-  there('/sbin/launchd', 'Running');
-  assert.deepEqual(await see('attic'), ['stopped', []]);
-  assert.deepEqual(await see('attic', []), ['stopped', []]);
-  there(VM, 'Stopped');
-  assert.deepEqual(await see('attic'), ['stopped', ['status']]);
-  there(VM, 'Running');
-  assert.deepEqual(await see('attic'), ['running', ['status', 'list']]);
-  there(VM, 'Running');
-  assert.deepEqual(await see(null), ['running', ['status', 'default', 'list']]);
-  assert.deepEqual((await see('attic', []))[0], { problem: 'orbctl: not found' });
-  take(join(folder, 'processes'));
-  take(calls);
-  assert.deepEqual(await see('attic'), [{ problem: 'the list of processes cannot be read' }, []]);
+test('real hosts: orbctl is called only while the virtual machine of OrbStack is there, and lists only while OrbStack runs', async () => {
+  const well = { status: RUNNING, default: { out: 'attic\n' }, list: LIST };
+  assert.deepEqual(await orb('attic', well, ['/sbin/launchd']), ['stopped', '']);
+  assert.deepEqual(await orb('attic', well, ['/sbin/launchd'], false), ['stopped', '']);
+  assert.deepEqual(await orb('attic', well, [VM], false), [{ problem: 'orbctl: not found' }, '']);
+  assert.deepEqual(await orb('attic', well, []), [{ problem: 'the list of processes cannot be read' }, '']);
+  assert.deepEqual(await orb('attic', well), ['running', 'status list']);
+  assert.deepEqual(await orb('cellar', well), ['stopped', 'status list']);
+  assert.deepEqual(await orb(null, well), ['running', 'status default list']);
+  assert.deepEqual(await orb('marta', well), [{ problem: 'OrbStack has no machine "marta"' }, 'status list']);
+  for (const word of ['Stopped', 'Stopping', 'Starting']) assert.deepEqual(await orb('attic', { status: { code: 1, out: `${word}\n` } }), ['stopped', 'status']);
+});
+
+test('real hosts: a broken orbctl is a look that cannot be done, and never a machine that does not run', async () => {
+  assert.deepEqual(await orb('attic', { status: { code: 1, complaint: 'damaged' } }), [{ problem: 'damaged' }, 'status']);
+  assert.deepEqual(await orb('attic', {}), [{ problem: 'orbctl status gave no answer' }, 'status']);
+  assert.deepEqual(await orb('attic', { status: { out: 'Odd\n' } }), [{ problem: 'orbctl status said "Odd"' }, 'status']);
+  assert.deepEqual(await orb('attic', { status: { ...RUNNING, code: null } }), [{ problem: 'orbctl status was ended by a signal' }, 'status']);
+  assert.deepEqual(await orb('attic', { status: RUNNING, list: { ...LIST, code: 1, complaint: 'damaged' } }), [{ problem: 'damaged' }, 'status list']);
+  assert.deepEqual(await orb(null, { status: RUNNING, default: { code: 1 } }), [{ problem: 'orbctl default ended with 1' }, 'status default']);
+});
+
+test('real hosts: when OrbStack quits during a look nothing calls orbctl any more, and it does not run', async () => {
+  const quits = true;
+  assert.deepEqual(await orb('attic', { status: { ...RUNNING, quits }, list: LIST }), ['stopped', 'status']);
+  assert.deepEqual(await orb(null, { status: { ...RUNNING, quits } }), ['stopped', 'status']);
+  assert.deepEqual(await orb(null, { status: RUNNING, default: { out: 'attic\n', quits }, list: LIST }), ['stopped', 'status default']);
+  assert.deepEqual(await orb('attic', { status: { code: 1, quits } }), ['stopped', 'status']);
+  assert.deepEqual(await orb(null, { status: RUNNING, default: { code: 1, quits } }), ['stopped', 'status default']);
+  assert.deepEqual(await orb('attic', { status: RUNNING, list: { code: 1, quits } }), ['stopped', 'status list']);
+  assert.deepEqual(await orb('attic', { status: RUNNING, list: { quits } }), ['stopped', 'status list']);
+});
+
+test('real hosts: the programs of a look at OrbStack are started, and their answers read', async () => {
+  const folder = temporary();
+  const ps = put(join(folder, 'ps'), `#!/bin/sh\necho '${VM}'\n`, 0o755);
+  put(join(folder, 'orbctl'), `#!/bin/sh\ncase $1 in status) echo Running ;; list) echo 'attic   running  ubuntu' ;; esac\n`, 0o755);
+  assert.equal(await seenBy(looks({ shell: '/none', ps, folders: [folder] }, systemClock()), 'attic@orb', { orb: 'attic' }), 'running');
+});
+
+test('real hosts: a program that a look leaves behind is ended with it', async () => {
+  const { port, began, ended } = await witness();
+  const line = `exec /bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/${port}; echo >&3; (read forever <&3) & exit 0'`;
+  assert.equal(await seenBy(looks(nothing, systemClock()), 'runs', { line }), 'running');
+  await began;
+  await ended;
 });
 
 test('real hosts: this computer gives the list of its processes', async () => {
   const look = looks({ shell: '/none', ps: '/bin/ps', folders: [] }, systemClock());
-  assert.equal(await seenBy(look, 'attic@orb', { orb: 'attic' }), 'stopped');
+  assert.notDeepEqual(await seenBy(look, 'attic@orb', { orb: 'attic' }), { problem: 'the list of processes cannot be read' });
 });
 
 test('simulated hosts: what the processes and the list of OrbStack say', () => {
-  for (const line of [VM, 'OrbStack Helper vmgr', '  /Users/you/Applications/OrbStack 2.app/Contents/MacOS/OrbStack Helper (VM) --x vmgr']) assert.ok(vmIsThere(`/sbin/launchd\n${line}\n`), line);
+  for (const line of [VM, 'OrbStack Helper vmgr', VM.replace('/Applications', '/Volumes/My Disk'), VM.replace('/Applications', '/Users/you/My Apps'), '  /Users/you/Applications/OrbStack 2.app/Contents/MacOS/OrbStack Helper (VM) --x vmgr']) assert.ok(vmIsThere(`/sbin/launchd\n${line}\n`), line);
   for (const line of [
     '/Applications/OrbStack.app/Contents/MacOS/OrbStack',
     '/Applications/OrbStack.app/Contents/Frameworks/OrbStack Helper.app/Contents/MacOS/OrbStack Helper gui',
     `/bin/sh -c ${VM}`,
     `vim ${VM}`,
+    `/usr/bin/vim ${VM}`,
+    `/Users/you/bin/vim ${VM}`,
+    `/Users/you/bin/run -c OrbStack.app/Contents/MacOS/OrbStack Helper vmgr`,
+    `/Users/you/bin/run '${VM}'`,
+    `/usr/bin/vim My Disk/OrbStack.app/Contents/MacOS/OrbStack Helper vmgr`,
     'grep OrbStack Helper vmgr',
     "/bin/sh -c ps -ax | grep 'OrbStack Helper.*vmgr'",
-    '/bin/ps -axww -o command=',
+    '/bin/ps -xww -o command=',
+    `/Users/${'OrbStack a.app/'.repeat(3000)}`,
   ])
     assert.equal(vmIsThere(line), false, line);
   assert.equal(vmIsThere('/x/OrbStack Helper\nvmgr'), false);
+  assert.equal(vmIsThere('/OrbStack\nx.app/OrbStack Helper vmgr'), false);
   const list = 'attic   running  ubuntu\nattic-2 stopped  ubuntu\n';
   assert.deepEqual(['attic', 'attic-2', 'att'].map((name) => machineIn(list, name)), ['running', 'stopped', undefined]);
 });

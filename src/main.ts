@@ -27,8 +27,8 @@ const host = { ...shared, mailbox: folderMailbox(root), files: diskFiles(root), 
 const looking = {
   shell: '/bin/sh',
   ps: '/bin/ps',
-  // OrbStack puts its commands into the last two.
-  folders: [...(process.env.PATH ?? '').split(delimiter).filter(Boolean), '/usr/local/bin', join(home, '.orbstack', 'bin')],
+  // OrbStack puts its commands into the last three.
+  folders: [...(process.env.PATH ?? '').split(delimiter).filter(Boolean), '/usr/local/bin', join(home, '.orbstack', 'bin'), '/Applications/OrbStack.app/Contents/MacOS/bin'],
 };
 const laptop = {
   ...shared,

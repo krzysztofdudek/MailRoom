@@ -15,38 +15,71 @@ type Run = (command: string, args: string[], unfinished?: (code: number | null) 
 
 /** A shell ends so when it cannot start a program, or has none of that name. */
 const CANNOT = [126, 127];
+/** What `orbctl status` says of an OrbStack that does not run. */
+const NOT_RUNNING = ['Stopped', 'Stopping', 'Starting'];
 
 async function byLine(run: Run, shell: string, line: string): Promise<Seen> {
-  // A program that the line leaves behind may hold its output open, so only the words of a failure are waited for.
+  // A program that left the group may hold the output open, so only the words of a failure are waited for.
   const ran = await run(shell, ['-c', line], (code) => CANNOT.includes(code!));
   if ('problem' in ran) return ran;
   if (CANNOT.includes(ran.code!)) return { problem: ran.complaint || `it ended with ${ran.code}` };
   return ran.code === 0 ? 'running' : 'stopped';
 }
 
-/** `orbctl` may start OrbStack, so nothing calls it before the processes say that OrbStack is there. */
-async function byOrb(run: Run, { ps, folders }: Looking, machine: string | null): Promise<Seen> {
-  const processes = await run(ps, ['-axww', '-o', 'command=']);
+/** Whether OrbStack's virtual machine is among the person's own processes. */
+async function vmSeen(run: Run, ps: string): Promise<Seen> {
+  const processes = await run(ps, ['-xww', '-o', 'command=']);
   if ('problem' in processes || processes.code !== 0 || !processes.out.trim()) return { problem: 'the list of processes cannot be read' };
-  if (!vmIsThere(processes.out)) return 'stopped';
+  return vmIsThere(processes.out) ? 'running' : 'stopped';
+}
 
+/** Any call of `orbctl` may start OrbStack, so right before each one the processes have to say that it is there. */
+export async function byOrb(run: Run, { ps, folders }: Looking, machine: string | null): Promise<Seen> {
+  const first = await vmSeen(run, ps);
+  if (first !== 'running') return first;
   let orbctl: string | undefined;
   for (const folder of folders) if (!orbctl && (await pathPrograms(folder).has('orbctl'))) orbctl = join(folder, 'orbctl');
   if (!orbctl) return { problem: 'orbctl: not found' };
+
+  /** An OrbStack that quit meanwhile explains any failure. */
+  const failed = async (problem: string): Promise<Seen> => ((await vmSeen(run, ps)) === 'stopped' ? 'stopped' : { problem });
+  const wordsOf = (command: string, ran: Ran) => {
+    if ('problem' in ran) return ran.problem;
+    if (ran.complaint) return ran.complaint;
+    if (ran.code === null) return `orbctl ${command} was ended by a signal`;
+    const said = ran.out.trim().split('\n').pop()!.slice(0, 200);
+    if (said) return `orbctl ${command} said "${said}"`;
+    return ran.code ? `orbctl ${command} ended with ${ran.code}` : `orbctl ${command} gave no answer`;
+  };
+
   const status = await run(orbctl, ['status']);
-  if ('problem' in status) return status;
-  if (status.out.trim() !== 'Running') return 'stopped';
+  const state = 'problem' in status || status.code === null ? '' : status.out.trim();
+  if (NOT_RUNNING.includes(state)) return 'stopped';
+  if (state !== 'Running') return failed(wordsOf('status', status));
 
   let name = machine;
   if (name === null) {
+    const still = await vmSeen(run, ps);
+    if (still !== 'running') return still;
     const main = await run(orbctl, ['default']);
-    name = 'out' in main && main.code === 0 ? main.out.trim() : '';
-    if (!/^\S+$/.test(name)) return { problem: 'orbctl names no default machine' };
+    if ('problem' in main || main.code !== 0 || !/^\S+$/.test(main.out.trim())) return failed(wordsOf('default', main));
+    name = main.out.trim();
   }
+  const still = await vmSeen(run, ps);
+  if (still !== 'running') return still;
   const list = await run(orbctl, ['list']);
-  if ('problem' in list) return list;
-  if (list.code !== 0) return 'stopped';
-  return machineIn(list.out, name) ?? { problem: `OrbStack has no machine "${name}"` };
+  if ('problem' in list || list.code !== 0) return failed(wordsOf('list', list));
+  return machineIn(list.out, name) ?? failed(`OrbStack has no machine "${name}"`);
+}
+
+/** Ends a program that leads a group of its own, and all it started. */
+function endGroup(leader: ChildProcess) {
+  if (!leader.pid) return;
+  try {
+    process.kill(-leader.pid, 'SIGKILL');
+  } catch {
+    // Nothing of the group is left.
+  }
 }
 
 export function looks(by: Looking, clock: Clock): Hosts['look'] {
@@ -57,12 +90,7 @@ export function looks(by: Looking, clock: Clock): Hosts['look'] {
       if (over) return;
       over = true;
       forget();
-      if (child?.pid)
-        try {
-          process.kill(-child.pid, 'SIGKILL');
-        } catch {
-          // The group is gone already.
-        }
+      if (child) endGroup(child);
       if (what) seen(what);
     };
     const forget = clock.after(LOOK_LASTS, () => end('stopped'));
@@ -87,6 +115,7 @@ export function looks(by: Looking, clock: Clock): Hosts['look'] {
         mine
           .on('error', (e) => finish({ problem: e.message }))
           .on('exit', (code) => {
+            endGroup(mine);
             if (!unfinished(code)) ended(code);
           })
           .on('close', ended);
